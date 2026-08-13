@@ -231,9 +231,9 @@ button:focus-visible {
 
 /* Reader */
 .reader-page {
-  --desk: #d9d3c6;
-  --desk-deep: #c7bfb0;
-  --desk-glow: rgba(255, 248, 236, 0.55);
+  --desk: #cfc6b6;
+  --desk-deep: #b7ae9e;
+  --desk-glow: rgba(255, 248, 236, 0.28);
   --ink: #1c2a33;
   --chrome: rgba(255, 251, 245, 0.86);
   --chrome-strong: rgba(255, 252, 247, 0.96);
@@ -1246,21 +1246,26 @@ button:focus-visible {
   font-weight: 760;
   cursor: pointer;
 }
-.radio-shuffle::after {
-  position: absolute;
-  inset: -5px;
-  border: 2px solid rgba(5, 104, 173, 0.45);
-  border-radius: inherit;
-  content: "";
-  animation: radio-pulse 1.8s ease-out 3;
-  pointer-events: none;
+.reader-page.chrome-hidden .radio-shuffle {
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
+  justify-content: center;
+  opacity: 0.42;
+  box-shadow: 0 8px 20px rgba(5, 104, 173, 0.22);
 }
+.reader-page.chrome-hidden .radio-shuffle span { display: none; }
+.reader-page.chrome-hidden .radio-dock:hover .radio-shuffle,
+.reader-page.chrome-hidden .radio-shuffle:focus-visible {
+  width: auto;
+  padding: 0 18px 0 16px;
+  opacity: 1;
+}
+.reader-page.chrome-hidden .radio-dock:hover .radio-shuffle span { display: inline; }
+.reader-page.chrome-hidden .radio-card { opacity: 0.88; }
 .radio-shuffle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.8; }
 .radio-shuffle:hover { background: #045a96; }
-@keyframes radio-pulse {
-  0% { opacity: 0.9; transform: scale(0.96); }
-  100% { opacity: 0; transform: scale(1.18); }
-}
+
 .radio-card {
   width: min(330px, calc(100vw - 36px));
   padding: 10px 10px 8px;

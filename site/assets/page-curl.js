@@ -46,10 +46,10 @@ void main() {
   vec3 albedo = vSide > 0.5 ? mix(paper, verso, uHasBack) : front.rgb;
   vec3 normal = normalize(vNormal);
   if (vSide > 0.5) normal = -normal;
-  float lambert = 0.58 + 0.42 * max(dot(normal, normalize(uLight)), 0.0);
-  float valley = 1.0 - 0.24 * pow(clamp(vCurl, 0.0, 1.0), 1.15);
-  float ridge = pow(max(dot(normal, normalize(uLight)), 0.0), 22.0) * 0.16 * vCurl;
-  float spine = 1.0 - 0.14 * (1.0 - smoothstep(0.0, 0.045, vUV.x));
+  float lambert = 0.78 + 0.22 * max(dot(normal, normalize(uLight)), 0.0);
+  float valley = 1.0 - 0.1 * pow(clamp(vCurl, 0.0, 1.0), 1.35);
+  float ridge = pow(max(dot(normal, normalize(uLight)), 0.0), 36.0) * 0.05 * vCurl;
+  float spine = 1.0 - 0.08 * (1.0 - smoothstep(0.0, 0.05, vUV.x));
   vec3 color = albedo * lambert * valley * spine + vec3(ridge);
   gl_FragColor = vec4(color, 1.0);
 }
@@ -177,8 +177,8 @@ export function createPageCurl(canvas) {
     width = Math.max(2, nextWidth);
     height = Math.max(2, nextHeight);
     const mobile = Math.min(width, height) < 520;
-    cols = mobile ? 40 : 68;
-    rows = mobile ? 54 : 88;
+    cols = mobile ? 48 : 80;
+    rows = mobile ? 64 : 104;
     rest = new Float32Array((cols + 1) * (rows + 1) * 2);
     live = new Float32Array((cols + 1) * (rows + 1) * 10);
     const cells = cols * rows * 6;
@@ -244,17 +244,17 @@ export function createPageCurl(canvas) {
     nx /= nLen;
     ny /= nLen;
     const pull = Math.hypot(touch.x - origin.x, touch.y - origin.y);
-    const tightness = clamp(pull / (width * 0.92), 0, 1);
-    const baseR = mix(Math.min(width, height) * 0.2, Math.min(width, height) * 0.052, tightness);
-    const tx = -ny;
-    const ty = nx;
+    const tightness = clamp(pull / (width * 1.05), 0, 1);
+    const baseR = mix(Math.min(width, height) * 0.32, Math.min(width, height) * 0.12, tightness * tightness);
+    const alongX = -ny;
+    const alongY = nx;
 
     const count = (cols + 1) * (rows + 1);
     for (let i = 0; i < count; i += 1) {
       const px = rest[i * 2];
       const py = rest[i * 2 + 1];
       const d = (px - midX) * nx + (py - midY) * ny;
-      const along = (px - midX) * tx + (py - midY) * ty;
+      const along = (px - midX) * alongX + (py - midY) * alongY;
       const radius = baseR * (1 + 0.18 * Math.abs(along) / (width + height));
       const u = px / width;
       const v = py / height;
@@ -274,25 +274,25 @@ export function createPageCurl(canvas) {
           z = radius * (1 - Math.cos(angle));
           x = px + nx * (mapped - d);
           y = py + ny * (mapped - d);
-          const wave = 0.012 * height * Math.sin((along / height) * Math.PI) * Math.sin(angle);
-          x += tx * wave * 0.15;
-          y += ty * wave * 0.15;
+          const soften = Math.sin(angle) * Math.sin((along / Math.max(height, 1)) * Math.PI);
+          z += 0.008 * radius * soften;
           side = angle > Math.PI * 0.5 ? 1 : 0;
-          curl = Math.sin(Math.min(angle, Math.PI));
+          curl = Math.sin(Math.min(angle, Math.PI)) * 0.85;
           ngx = -nx * Math.sin(angle);
           ngy = -ny * Math.sin(angle);
           ngz = Math.cos(angle);
         } else {
           const over = d - Math.PI * radius;
           const mapped = -over;
+          const settle = Math.min(1, over / (radius * 0.85));
           x = px + nx * (mapped - d);
           y = py + ny * (mapped - d);
-          z = 3 + 0.012 * radius;
+          z = mix(radius * 0.22, 2.2, settle);
           side = 1;
-          curl = 0.22;
-          ngx = nx * 0.15;
-          ngy = ny * 0.15;
-          ngz = 0.98;
+          curl = mix(0.18, 0.04, settle);
+          ngx = nx * 0.08;
+          ngy = ny * 0.08;
+          ngz = 0.99;
         }
       }
 
@@ -322,14 +322,14 @@ export function createPageCurl(canvas) {
     }
     const a = hits[0];
     const b = hits[1];
-    const span = mix(width * 0.035, width * 0.11, clamp(pull / width, 0, 1));
+    const span = mix(width * 0.018, width * 0.05, clamp(pull / width, 0, 1));
     const sx = nx * span;
     const sy = ny * span;
     const data = new Float32Array([
-      a.x, a.y, 0.42,
-      b.x, b.y, 0.42,
+      a.x, a.y, 0.2,
+      b.x, b.y, 0.2,
       a.x + sx, a.y + sy, 0,
-      b.x, b.y, 0.42,
+      b.x, b.y, 0.2,
       a.x + sx, a.y + sy, 0,
       b.x + sx, b.y + sy, 0,
     ]);
@@ -482,8 +482,8 @@ export function createPageCurl(canvas) {
       const to = constrain({ x, y });
       const outward = corner.startsWith("t") ? -1 : 1;
       const ctrl = {
-        x: from.x * 0.55 + to.x * 0.45,
-        y: clamp(from.y + outward * height * 0.16, -height * 0.1, height * 1.18),
+        x: from.x * 0.62 + to.x * 0.38,
+        y: clamp(from.y + outward * height * 0.1, -height * 0.08, height * 1.12),
       };
       return new Promise((resolve) => {
         const started = performance.now();
@@ -493,7 +493,7 @@ export function createPageCurl(canvas) {
             return;
           }
           const t = clamp((now - started) / duration, 0, 1);
-          const e = t < 0.5 ? 4 * t * t * t : 1 - ((-2 * t + 2) ** 3) / 2;
+          const e = 1 - (1 - t) ** 2.6;
           const u = 1 - e;
           touch = {
             x: u * u * from.x + 2 * u * e * ctrl.x + e * e * to.x,

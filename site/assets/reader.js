@@ -148,6 +148,7 @@ let pageObserver;
 let resizeTimer;
 let scrollTimer;
 let hideTimer;
+let lastStageSize = { w: 0, h: 0 };
 let wheelAcc = 0;
 let wheelLock = false;
 let ignoreClick = false;
@@ -342,16 +343,17 @@ function stepPage(from, direction) {
 function measureScale(fitMode = state.fitMode) {
   if (!state.baseViewport) return 1;
   const mobile = isMobile();
-  const padX = mobile ? 28 : 112;
-  const padY = mobile ? 40 : 72;
-  const spine = spreadActive() ? 14 : 0;
-  const pagesWide = spreadActive() ? 2 : 1;
+  const spread = spreadActive();
+  const padX = mobile ? (spread ? 20 : 12) : (spread ? 72 : 28);
+  const padY = mobile ? (spread ? 28 : 16) : (spread ? 48 : 16);
+  const spine = spread ? 14 : 0;
+  const pagesWide = spread ? 2 : 1;
   const availW = Math.max(220, els.stage.clientWidth - padX - spine);
   const availH = Math.max(220, els.stage.clientHeight - padY);
   const fitWidth = availW / (state.baseViewport.width * pagesWide);
   const fitHeight = availH / state.baseViewport.height;
-  if (fitMode === "page") return Math.min(2.15, fitWidth, fitHeight);
-  if (fitMode === "width") return Math.min(state.viewMode === "scroll" ? 1.45 : 2.15, fitWidth);
+  if (fitMode === "page") return Math.min(2.6, fitWidth, fitHeight);
+  if (fitMode === "width") return Math.min(state.viewMode === "scroll" ? 1.45 : 2.6, fitWidth);
   return 1;
 }
 
@@ -383,7 +385,7 @@ function updateFitButtons() {
 
 async function setScale(scale, fitMode = "actual") {
   state.fitMode = fitMode;
-  state.scale = Math.min(2.4, Math.max(0.45, scale));
+  state.scale = Math.min(2.6, Math.max(0.45, scale));
   updateFitButtons();
   sizeLeaves();
   state.rendered.clear();
@@ -806,7 +808,7 @@ async function finishFlip(complete, pushHistory = false) {
   if (!flip.prepared) return;
   if (flip.usingCurl && curlEngine) {
     const dest = complete ? curlEngine.finishPoint() : curlEngine.originPoint();
-    const duration = complete ? 980 : 520;
+    const duration = complete ? 1120 : 580;
     await curlEngine.animateTo(dest.x, dest.y, duration);
     if (complete) commitTurnedPage(pushHistory);
     teardownFlip();
@@ -1334,7 +1336,7 @@ function hideChrome() {
 
 function scheduleHideChrome() {
   clearTimeout(hideTimer);
-  hideTimer = setTimeout(hideChrome, isMobile() ? 3200 : 2200);
+  hideTimer = setTimeout(hideChrome, isMobile() ? 2600 : 1600);
 }
 
 function toggleChrome() {
@@ -1661,7 +1663,11 @@ function bindControls() {
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (state.fitMode === "page" || state.fitMode === "width") {
+      const width = els.stage.clientWidth;
+      const height = els.stage.clientHeight;
+      const jumped = Math.abs(width - lastStageSize.w) > 36 || Math.abs(height - lastStageSize.h) > 36;
+      lastStageSize = { w: width, h: height };
+      if (jumped && (state.fitMode === "page" || state.fitMode === "width")) {
         setScale(measureScale(), state.fitMode);
       }
       syncCurlSize();
@@ -1674,8 +1680,7 @@ function bindControls() {
 
   document.addEventListener("mousemove", (event) => {
     const y = event.clientY;
-    const x = event.clientX;
-    state.hoveringChrome = y < 70 || y > window.innerHeight - 92 || x > window.innerWidth - 18 || Boolean(event.target.closest(".reader-chrome"));
+    state.hoveringChrome = y < 52 || Boolean(event.target.closest(".reader-chrome"));
     if (state.hoveringChrome) showChrome();
     else scheduleHideChrome();
   });
@@ -1756,6 +1761,7 @@ async function init() {
     }
     state.scale = state.fitMode === "actual" ? 1 : measureScale();
     sizeLeaves();
+    lastStageSize = { w: els.stage.clientWidth, h: els.stage.clientHeight };
     updateFitButtons();
     if (state.viewMode === "page") await showPageImmediate(state.currentPage);
     else {
