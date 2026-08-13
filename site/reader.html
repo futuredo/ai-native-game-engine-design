@@ -2,16 +2,20 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="description" content="《AI 原生游戏引擎设计》在线阅读器" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#d6cfc2" />
+    <meta name="color-scheme" content="light dark" />
     <title>在线阅读 · AI 原生游戏引擎设计</title>
     <link rel="stylesheet" href="assets/vendor/pdf_viewer.css" />
     <link rel="stylesheet" href="assets/styles.css" />
   </head>
-  <body class="reader-page">
-    <header class="reader-header">
-      <button class="icon-button menu-button" id="menu-button" type="button" aria-label="打开目录" aria-expanded="true">
+  <body class="reader-page" data-theme="paper" data-view="page">
+    <div class="desk" aria-hidden="true"></div>
+    <div class="quiet-progress" aria-hidden="true"><span id="quiet-progress-bar"></span></div>
+
+    <header class="reader-chrome reader-header">
+      <button class="icon-button menu-button" id="menu-button" type="button" aria-label="打开目录" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
       </button>
       <a class="reader-brand" href="index.html">AI 原生游戏引擎设计 <span>— 从调度、能力边界到可审计智能体</span></a>
@@ -26,75 +30,126 @@
       </a>
     </header>
 
-    <div class="reader-shell" id="reader-shell">
-      <aside class="chapter-sidebar" id="chapter-sidebar" aria-label="书籍目录">
-        <div class="sidebar-heading">
-          <h1>目录</h1>
-          <button class="icon-button close-sidebar" id="close-sidebar" type="button" aria-label="收起目录">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
-          </button>
+    <aside class="reader-chrome chapter-sidebar" id="chapter-sidebar" aria-label="书籍目录">
+      <div class="sidebar-heading">
+        <h1>目录</h1>
+        <button class="icon-button close-sidebar" id="close-sidebar" type="button" aria-label="收起目录">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </div>
+      <div class="sidebar-scroll" id="sidebar-outline"></div>
+      <div class="sidebar-prefs">
+        <div class="pref-row" role="group" aria-label="阅读方式">
+          <button type="button" data-view="page">翻页</button>
+          <button type="button" data-view="scroll">连续</button>
         </div>
-        <div class="sidebar-scroll" id="sidebar-outline"></div>
-        <div class="keyboard-help">
-          <strong>键盘快捷键</strong>
-          <span>← → 切换章节　J / K 翻页</span>
+        <div class="pref-row" role="group" aria-label="阅读主题">
+          <button type="button" data-theme="paper">纸白</button>
+          <button type="button" data-theme="parchment">羊皮纸</button>
+          <button type="button" data-theme="night">夜间</button>
         </div>
-      </aside>
+      </div>
+      <div class="keyboard-help">
+        <strong>键盘快捷键</strong>
+        <span>← → 翻页　[ ] 章节　空格 下一页</span>
+        <span>T 主题　F 全屏　点击中间显示工具</span>
+      </div>
+    </aside>
 
-      <main class="pdf-stage" id="pdf-stage" tabindex="-1" aria-label="PDF 阅读区">
-        <div class="loading-panel" id="loading-panel" role="status">
-          <span class="spinner" aria-hidden="true"></span>
-          <strong>正在准备书页</strong>
-          <small>首次打开需要载入约 5 MB 的 PDF</small>
-        </div>
-        <div class="pages" id="pages" aria-live="polite"></div>
-      </main>
+    <main class="pdf-stage" id="pdf-stage" tabindex="-1" aria-label="阅读区">
+      <div class="loading-panel" id="loading-panel" role="status">
+        <span class="spinner" aria-hidden="true"></span>
+        <strong>正在打开这本书</strong>
+        <small>第一次载入大约需要几秒钟</small>
+      </div>
 
-      <aside class="reader-tools" aria-label="阅读工具">
-        <div class="page-status">
-          <strong id="page-label">第 1 / 156 页</strong>
-          <div class="progress-track" aria-hidden="true"><span id="progress-bar"></span></div>
-          <span id="progress-label">1%</span>
+      <div class="book-room" id="book-room">
+        <button class="edge-turn prev" id="edge-prev" type="button" aria-label="上一页"></button>
+        <div class="book-stage" id="book-stage">
+          <article class="leaf front pdf-page loading" id="leaf-front" data-page="1" aria-label="第 1 页"></article>
+          <article class="leaf back pdf-page" id="leaf-back" data-page="2" hidden></article>
+          <span class="page-curl" aria-hidden="true"></span>
         </div>
-        <section class="tool-section">
-          <h2>显示</h2>
-          <button class="tool-row active" id="fit-width" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM8 5v14M16 5v14" /></svg>
-            适合宽度
-          </button>
-          <button class="tool-row" id="actual-size" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM15 3v4h4" /></svg>
-            100% 大小
-          </button>
-        </section>
-        <section class="tool-section">
-          <h2>缩放</h2>
-          <div class="zoom-controls">
-            <button id="zoom-out" type="button" aria-label="缩小">−</button>
-            <output id="zoom-label">100%</output>
-            <button id="zoom-in" type="button" aria-label="放大">＋</button>
-          </div>
-        </section>
-        <section class="tool-section">
-          <h2>工具</h2>
-          <button class="tool-row" id="fullscreen" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /></svg>
-            全屏阅读
-          </button>
-          <a class="tool-row" id="open-pdf" href="book.pdf" target="_blank" rel="noopener">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M18 13v7H4V6h7" /></svg>
-            浏览器打开
-          </a>
-        </section>
-      </aside>
+        <button class="edge-turn next" id="edge-next" type="button" aria-label="下一页"></button>
+      </div>
+
+      <div class="pages" id="pages" hidden></div>
+    </main>
+
+    <aside class="reader-chrome reader-tools" aria-label="阅读工具">
+      <div class="page-status">
+        <strong id="page-label">第 1 / 156 页</strong>
+        <div class="progress-track" id="progress-track" role="slider" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
+          <span id="progress-bar"></span>
+        </div>
+        <span id="progress-label">1%</span>
+      </div>
+      <section class="tool-section">
+        <h2>阅读方式</h2>
+        <button class="tool-row active" id="view-page" type="button" data-view="page">翻页阅读</button>
+        <button class="tool-row" id="view-scroll" type="button" data-view="scroll">连续滚动</button>
+      </section>
+      <section class="tool-section">
+        <h2>主题</h2>
+        <button class="tool-row active" type="button" data-theme="paper">纸白</button>
+        <button class="tool-row" type="button" data-theme="parchment">羊皮纸</button>
+        <button class="tool-row" type="button" data-theme="night">夜间</button>
+      </section>
+      <section class="tool-section">
+        <h2>显示</h2>
+        <button class="tool-row active" id="fit-page" type="button">适合整页</button>
+        <button class="tool-row" id="fit-width" type="button">适合宽度</button>
+        <button class="tool-row" id="actual-size" type="button">100% 大小</button>
+      </section>
+      <section class="tool-section">
+        <h2>缩放</h2>
+        <div class="zoom-controls">
+          <button id="zoom-out" type="button" aria-label="缩小">−</button>
+          <output id="zoom-label">100%</output>
+          <button id="zoom-in" type="button" aria-label="放大">＋</button>
+        </div>
+      </section>
+      <section class="tool-section">
+        <h2>工具</h2>
+        <button class="tool-row" id="fullscreen" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /></svg>
+          全屏阅读
+        </button>
+        <a class="tool-row" id="open-pdf" href="book.pdf" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M18 13v7H4V6h7" /></svg>
+          浏览器打开
+        </a>
+      </section>
+    </aside>
+
+    <footer class="reader-chrome reader-dock" id="reader-dock">
+      <button id="mobile-previous" type="button" aria-label="上一页">上一页</button>
+      <div class="dock-copy">
+        <strong id="mobile-page-label">1 / 156</strong>
+        <em id="section-label">封面</em>
+      </div>
+      <button id="mobile-next" type="button" aria-label="下一页">下一页</button>
+    </footer>
+
+    <div class="read-hint" id="read-hint" hidden>
+      <div class="hint-col">
+        <span>←</span>
+        <strong>上一页</strong>
+        <small>点击左侧或向右滑</small>
+      </div>
+      <div class="hint-col">
+        <span>·</span>
+        <strong>沉浸阅读</strong>
+        <small>点击中间显示或隐藏工具</small>
+      </div>
+      <div class="hint-col">
+        <span>→</span>
+        <strong>下一页</strong>
+        <small>点击右侧、滚轮或空格</small>
+      </div>
     </div>
 
-    <div class="mobile-controls" aria-label="移动端翻页工具">
-      <button id="mobile-previous" type="button" aria-label="上一页">←</button>
-      <span id="mobile-page-label">1 / 156</span>
-      <button id="mobile-next" type="button" aria-label="下一页">→</button>
-    </div>
-
+    <div class="visually-hidden" id="page-live" aria-live="polite"></div>
     <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
     <div class="error-toast" id="error-toast" role="alert" hidden></div>
     <script type="module" src="assets/reader.js"></script>
