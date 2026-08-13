@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/vendor/pdf_viewer.css" />
     <link rel="stylesheet" href="assets/styles.css" />
   </head>
-  <body class="reader-page" data-theme="paper" data-view="page" data-turn="cover">
+  <body class="reader-page" data-theme="paper" data-view="page" data-turn="book">
     <div class="desk" aria-hidden="true"></div>
     <div class="quiet-progress" id="quiet-progress" role="slider" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
       <span id="quiet-progress-bar"></span>
@@ -88,6 +88,12 @@
         <div class="book-stage" id="book-stage">
           <article class="leaf front pdf-page loading" id="leaf-front" data-page="1" aria-label="第 1 页"></article>
           <article class="leaf back pdf-page" id="leaf-back" data-page="2" hidden></article>
+          <div class="flip-sheet" id="flip-sheet" hidden>
+            <div class="flip-inner" id="flip-inner">
+              <div class="flip-face flip-front" id="flip-front"></div>
+              <div class="flip-face flip-back" id="flip-back" aria-hidden="true"></div>
+            </div>
+          </div>
           <span class="page-curl" aria-hidden="true"></span>
         </div>
         <button class="edge-turn next" id="edge-next" type="button" aria-label="下一页"></button>
@@ -147,8 +153,9 @@
 
         <section class="tool-section">
           <h2>翻页动画</h2>
-          <div class="pref-row">
-            <button type="button" data-turn="cover">覆盖</button>
+          <div class="pref-row turn-styles">
+            <button type="button" data-turn="book">仿真</button>
+            <button type="button" data-turn="cover">滑动</button>
             <button type="button" data-turn="fade">淡入</button>
             <button type="button" data-turn="none">无</button>
           </div>
