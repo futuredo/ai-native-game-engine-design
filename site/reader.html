@@ -61,6 +61,10 @@
           <button type="button" data-view="page">翻页</button>
           <button type="button" data-view="scroll">连续</button>
         </div>
+        <div class="pref-row" role="group" aria-label="页面铺排">
+          <button type="button" data-spread="single">单页</button>
+          <button type="button" data-spread="double">对开</button>
+        </div>
         <div class="pref-row theme-swatches" role="group" aria-label="阅读主题">
           <button type="button" data-theme="paper" title="纸白">纸白</button>
           <button type="button" data-theme="parchment" title="羊皮纸">羊皮</button>
@@ -86,8 +90,15 @@
       <div class="book-room" id="book-room">
         <button class="edge-turn prev" id="edge-prev" type="button" aria-label="上一页"></button>
         <div class="book-stage" id="book-stage">
-          <article class="leaf front pdf-page loading" id="leaf-front" data-page="1" aria-label="第 1 页"></article>
-          <article class="leaf back pdf-page" id="leaf-back" data-page="2" hidden></article>
+          <div class="spread-pane pane-left" id="pane-left">
+            <article class="leaf left pdf-page" id="leaf-left" hidden></article>
+            <article class="leaf under-left pdf-page" id="leaf-under-left" hidden></article>
+          </div>
+          <div class="spread-spine" id="spread-spine" aria-hidden="true"></div>
+          <div class="spread-pane pane-right" id="pane-right">
+            <article class="leaf front pdf-page loading" id="leaf-front" data-page="1" aria-label="第 1 页"></article>
+            <article class="leaf back pdf-page" id="leaf-back" data-page="2" hidden></article>
+          </div>
           <div class="flip-sheet" id="flip-sheet" hidden>
             <div class="flip-inner" id="flip-inner">
               <div class="flip-face flip-front" id="flip-front"></div>
@@ -150,6 +161,14 @@
           <h2>阅读方式</h2>
           <button class="tool-row active" id="view-page" type="button" data-view="page">翻页阅读</button>
           <button class="tool-row" id="view-scroll" type="button" data-view="scroll">连续滚动</button>
+        </section>
+        <section class="tool-section">
+          <h2>页面铺排</h2>
+          <div class="pref-row">
+            <button type="button" class="active" data-spread="single">单页</button>
+            <button type="button" data-spread="double">对开</button>
+          </div>
+          <p class="setting-note">对开按书本左偶右奇排：封面单独一页，随后 2–3、4–5 成对。窄屏会暂时回到单页。</p>
         </section>
 
         <section class="tool-section">

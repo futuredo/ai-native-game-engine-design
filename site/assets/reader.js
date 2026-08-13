@@ -38,6 +38,7 @@ const state = {
   visible: new Set(),
   fitMode: prefs.fitMode ?? "page",
   viewMode: prefs.viewMode === "scroll" ? "scroll" : "page",
+  spread: prefs.spread === true,
   theme: initialTheme,
   brightness: clampRange(prefs.brightness ?? 100, 70, 120),
   warmth: clampRange(prefs.warmth ?? 0, 0, 45),
@@ -91,6 +92,11 @@ const els = {
   bookStage: document.querySelector("#book-stage"),
   front: document.querySelector("#leaf-front"),
   back: document.querySelector("#leaf-back"),
+  left: document.querySelector("#leaf-left"),
+  underLeft: document.querySelector("#leaf-under-left"),
+  paneLeft: document.querySelector("#pane-left"),
+  paneRight: document.querySelector("#pane-right"),
+  spine: document.querySelector("#spread-spine"),
   flipSheet: document.querySelector("#flip-sheet"),
   flipInner: document.querySelector("#flip-inner"),
   flipFront: document.querySelector("#flip-front"),
@@ -142,6 +148,7 @@ function savePrefs() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
     theme: state.theme,
     viewMode: state.viewMode,
+    spread: state.spread,
     fitMode: state.fitMode,
     brightness: state.brightness,
     warmth: state.warmth,
@@ -244,8 +251,14 @@ function updateChapterNavigation() {
 function updateStatus() {
   const percent = Math.max(1, Math.round((state.currentPage / BOOK.pages) * 100));
   const section = ALL_SECTIONS[currentSectionIndex()].title;
-  els.pageLabel.textContent = `第 ${state.currentPage} / ${BOOK.pages} 页`;
-  els.mobilePageLabel.textContent = `${state.currentPage} / ${BOOK.pages}`;
+  const pair = spreadPair(state.currentPage);
+  const pageText = spreadActive() && pair.left && pair.right
+    ? `第 ${pair.left}–${pair.right} / ${BOOK.pages} 页`
+    : `第 ${state.currentPage} / ${BOOK.pages} 页`;
+  els.pageLabel.textContent = pageText;
+  els.mobilePageLabel.textContent = spreadActive() && pair.left && pair.right
+    ? `${pair.left}–${pair.right} / ${BOOK.pages}`
+    : `${state.currentPage} / ${BOOK.pages}`;
   els.sectionLabel.textContent = section;
   els.progressLabel.textContent = `${percent}%`;
   els.progressBar.style.width = `${percent}%`;
@@ -278,14 +291,45 @@ function pageElement(pageNumber) {
   return els.pages.querySelector(`.pdf-page[data-page="${pageNumber}"]`);
 }
 
+function spreadActive() {
+  return state.spread && state.viewMode === "page" && els.stage.clientWidth >= 700;
+}
+
+function spreadPair(page = state.currentPage) {
+  const current = clampPage(page);
+  if (current <= 1) return { left: null, right: 1 };
+  const left = current % 2 === 0 ? current : current - 1;
+  const right = left + 1 <= BOOK.pages ? left + 1 : null;
+  return { left, right };
+}
+
+function nextSpreadPage(page = state.currentPage) {
+  if (page <= 1) return Math.min(2, BOOK.pages);
+  const { left } = spreadPair(page);
+  return clampPage((left || page) + 2);
+}
+
+function prevSpreadPage(page = state.currentPage) {
+  if (page <= 2) return 1;
+  const { left } = spreadPair(page);
+  return clampPage((left || page) - 2);
+}
+
+function stepPage(from, direction) {
+  if (!spreadActive()) return clampPage(from + direction);
+  return direction > 0 ? nextSpreadPage(from) : prevSpreadPage(from);
+}
+
 function measureScale(fitMode = state.fitMode) {
   if (!state.baseViewport) return 1;
   const mobile = isMobile();
   const padX = mobile ? 28 : 112;
   const padY = mobile ? 40 : 72;
-  const availW = Math.max(220, els.stage.clientWidth - padX);
+  const spine = spreadActive() ? 14 : 0;
+  const pagesWide = spreadActive() ? 2 : 1;
+  const availW = Math.max(220, els.stage.clientWidth - padX - spine);
   const availH = Math.max(220, els.stage.clientHeight - padY);
-  const fitWidth = availW / state.baseViewport.width;
+  const fitWidth = availW / (state.baseViewport.width * pagesWide);
   const fitHeight = availH / state.baseViewport.height;
   if (fitMode === "page") return Math.min(2.15, fitWidth, fitHeight);
   if (fitMode === "width") return Math.min(state.viewMode === "scroll" ? 1.45 : 2.15, fitWidth);
@@ -301,10 +345,14 @@ function sizeLeaves() {
   if (!state.baseViewport) return;
   const width = state.baseViewport.width * state.scale;
   const height = state.baseViewport.height * state.scale;
-  els.bookStage.style.width = `${width}px`;
+  const spread = spreadActive();
+  els.bookStage.classList.toggle("is-spread", spread);
+  document.body.dataset.spread = spread ? "double" : "single";
+  els.bookStage.style.width = spread ? `${width * 2 + 14}px` : `${width}px`;
   els.bookStage.style.height = `${height}px`;
-  document.querySelectorAll(".pages .pdf-page").forEach((element) => applyPageBox(element, width, height));
+  document.querySelectorAll(".spread-pane .leaf, .pages .pdf-page").forEach((element) => applyPageBox(element, width, height));
   els.zoomLabel.textContent = `${Math.round(state.scale * 100)}%`;
+  updateSpreadButtons();
 }
 
 function updateFitButtons() {
@@ -321,13 +369,7 @@ async function setScale(scale, fitMode = "actual") {
   sizeLeaves();
   state.rendered.clear();
   if (state.viewMode === "page") {
-    els.front.replaceChildren();
-    els.back.replaceChildren();
-    delete els.front.dataset.rendered;
-    delete els.back.dataset.rendered;
-    els.front.classList.add("loading");
-    await renderInto(els.front, state.currentPage);
-    prefetchAround(state.currentPage);
+    await showPageImmediate(state.currentPage);
   } else {
     document.querySelectorAll(".pages .pdf-page").forEach((element) => {
       element.replaceChildren();
@@ -404,9 +446,50 @@ async function renderScrollPage(pageNumber) {
 }
 
 function prefetchAround(pageNumber) {
-  [pageNumber - 1, pageNumber + 1, pageNumber + 2].forEach((page) => {
+  const extras = spreadActive() ? [pageNumber - 2, pageNumber + 3, pageNumber + 4] : [];
+  [pageNumber - 1, pageNumber + 1, pageNumber + 2, ...extras].forEach((page) => {
     if (page >= 1 && page <= BOOK.pages) state.pdf.getPage(page).catch(() => {});
   });
+}
+
+function clearLeaf(element) {
+  if (!element) return;
+  element.replaceChildren();
+  delete element.dataset.rendered;
+  delete element.dataset.page;
+  element.hidden = true;
+  element.classList.remove("loading");
+}
+
+function adoptLeaf(from, to) {
+  if (!from?.dataset.page) {
+    clearLeaf(to);
+    return;
+  }
+  to.replaceChildren(...from.childNodes);
+  to.dataset.page = from.dataset.page;
+  to.dataset.rendered = from.dataset.rendered;
+  to.setAttribute("aria-label", from.getAttribute("aria-label") || "");
+  to.hidden = false;
+  to.classList.remove("loading");
+  from.replaceChildren();
+  delete from.dataset.rendered;
+  delete from.dataset.page;
+  from.hidden = true;
+}
+
+async function paintSpread(page) {
+  const pair = spreadPair(page);
+  const jobs = [];
+  if (pair.left) jobs.push(renderInto(els.left, pair.left));
+  else clearLeaf(els.left);
+  if (pair.right) jobs.push(renderInto(els.front, pair.right));
+  else clearLeaf(els.front);
+  await Promise.all(jobs);
+  if (els.paneLeft) els.paneLeft.classList.toggle("is-empty", !pair.left);
+  if (els.paneRight) els.paneRight.classList.toggle("is-empty", !pair.right);
+  els.left.hidden = !pair.left;
+  els.front.hidden = !pair.right;
 }
 
 function observePages() {
@@ -476,6 +559,7 @@ const flip = {
   pendingFinish: null,
   usingCurl: false,
   corner: "br",
+  target: 1,
 };
 
 let curlEngine = null;
@@ -497,14 +581,61 @@ function setFlipAngle(angle) {
   els.bookStage.style.setProperty("--flip-progress", String(Math.abs(angle) / 180));
 }
 
-function pagePointFromEvent(event) {
-  const rect = els.bookStage.getBoundingClientRect();
+function pagePointFromEvent(event, pane) {
+  const rect = (pane || els.bookStage).getBoundingClientRect();
   return {
     x: event.clientX - rect.left,
     y: event.clientY - rect.top,
     width: rect.width,
     height: rect.height,
   };
+}
+
+function turningPane(direction = flip.direction) {
+  if (!spreadActive()) return els.bookStage;
+  return direction > 0 ? els.paneRight : els.paneLeft;
+}
+
+function resetOverlayBox(element) {
+  if (!element) return;
+  element.style.left = "0";
+  element.style.top = "0";
+  element.style.right = "";
+  element.style.bottom = "";
+  element.style.width = "100%";
+  element.style.height = "100%";
+}
+
+function placeOverlayBox(element, direction) {
+  if (!element) return;
+  if (!spreadActive()) {
+    resetOverlayBox(element);
+    return;
+  }
+  const pane = turningPane(direction);
+  const stage = els.bookStage.getBoundingClientRect();
+  const rect = pane.getBoundingClientRect();
+  element.style.right = "auto";
+  element.style.bottom = "auto";
+  element.style.left = `${rect.left - stage.left}px`;
+  element.style.top = `${rect.top - stage.top}px`;
+  element.style.width = `${rect.width}px`;
+  element.style.height = `${rect.height}px`;
+}
+
+function placeCurlLayer(direction) {
+  placeOverlayBox(els.curlLayer, direction);
+  if (!curlEngine) return;
+  if (spreadActive()) {
+    const pane = turningPane(direction);
+    curlEngine.resize(pane.clientWidth, pane.clientHeight);
+  } else {
+    syncCurlSize();
+  }
+}
+
+function placeFlipSheet(direction) {
+  placeOverlayBox(els.flipSheet, direction);
 }
 
 function cornerFromPoint(x, y, width, height, direction) {
@@ -520,30 +651,57 @@ function ensureCurl() {
 
 function syncCurlSize() {
   if (!curlEngine) return;
+  if (spreadActive() && els.bookStage.classList.contains("is-curling")) {
+    const pane = turningPane();
+    curlEngine.resize(pane.clientWidth, pane.clientHeight);
+    return;
+  }
   curlEngine.resize(els.bookStage.clientWidth, els.bookStage.clientHeight);
 }
 
 async function prepareFlip(direction, pointer) {
-  const target = clampPage(state.currentPage + direction);
+  const target = stepPage(state.currentPage, direction);
   if (target === state.currentPage) return false;
-  await renderInto(els.back, target);
-  els.back.hidden = false;
-  els.back.className = "leaf under pdf-page";
   flip.direction = direction;
+  flip.target = target;
   flip.usingCurl = Boolean(ensureCurl());
-  const rect = els.bookStage.getBoundingClientRect();
+  const pane = turningPane(direction);
+  const rect = pane.getBoundingClientRect();
   flip.corner = pointer
     ? cornerFromPoint(pointer.x, pointer.y, rect.width, rect.height, direction)
     : (direction > 0 ? "br" : "bl");
 
+  const nextPair = spreadPair(target);
+  const turningLeaf = !spreadActive() || direction > 0 ? els.front : els.left;
+  const underLeaf = !spreadActive() || direction > 0 ? els.back : els.underLeft;
+  const underPage = spreadActive()
+    ? (direction > 0 ? nextPair.right : nextPair.left)
+    : target;
+  const backPage = spreadActive()
+    ? (direction > 0 ? nextPair.left : nextPair.right)
+    : null;
+  const backLeaf = spreadActive()
+    ? (direction > 0 ? els.underLeft : els.back)
+    : null;
+
+  const jobs = [];
+  if (underPage) jobs.push(renderInto(underLeaf, underPage));
+  else clearLeaf(underLeaf);
+  if (backPage && backLeaf) jobs.push(renderInto(backLeaf, backPage));
+  await Promise.all(jobs);
+  if (underPage) {
+    underLeaf.hidden = false;
+    underLeaf.classList.add(underLeaf === els.back ? "under" : "under");
+  }
+
   if (flip.usingCurl) {
     els.curlLayer.hidden = false;
     els.bookStage.classList.add("is-curling", direction > 0 ? "flip-next" : "flip-prev");
-    syncCurlSize();
-    const frontCanvas = els.front.querySelector("canvas");
+    placeCurlLayer(direction);
+    const frontCanvas = turningLeaf.querySelector("canvas");
     if (!frontCanvas) return false;
     curlEngine.setCorner(flip.corner, direction);
-    curlEngine.setTextures(frontCanvas);
+    curlEngine.setTextures(frontCanvas, backLeaf?.querySelector("canvas"));
     const start = pointer || curlEngine.startPoint();
     curlEngine.setTouch(start.x, start.y);
     curlEngine.render();
@@ -551,8 +709,9 @@ async function prepareFlip(direction, pointer) {
     return true;
   }
 
-  els.flipFront.replaceChildren(...els.front.childNodes);
-  els.front.hidden = true;
+  placeFlipSheet(direction);
+  els.flipFront.replaceChildren(...turningLeaf.childNodes);
+  turningLeaf.hidden = true;
   els.flipSheet.hidden = false;
   els.flipInner.style.transition = "none";
   els.flipInner.style.transformOrigin = direction > 0 ? "left center" : "right center";
@@ -563,12 +722,28 @@ async function prepareFlip(direction, pointer) {
 }
 
 function teardownFlip() {
-  els.front.hidden = false;
-  els.front.className = "leaf front pdf-page";
+  if (els.front.dataset.page) {
+    els.front.hidden = false;
+    els.front.className = "leaf front pdf-page";
+  }
+  if (els.left?.dataset.page) {
+    els.left.hidden = false;
+    els.left.className = "leaf left pdf-page";
+  }
   els.back.hidden = true;
   els.back.className = "leaf back pdf-page";
-  if (els.flipSheet) els.flipSheet.hidden = true;
-  if (els.curlLayer) els.curlLayer.hidden = true;
+  if (els.underLeft) {
+    els.underLeft.hidden = true;
+    els.underLeft.className = "leaf under-left pdf-page";
+  }
+  if (els.flipSheet) {
+    els.flipSheet.hidden = true;
+    resetOverlayBox(els.flipSheet);
+  }
+  if (els.curlLayer) {
+    els.curlLayer.hidden = true;
+    resetOverlayBox(els.curlLayer);
+  }
   if (els.flipFront) els.flipFront.replaceChildren();
   els.flipInner?.getAnimations().forEach((animation) => animation.cancel());
   if (els.flipInner) {
@@ -585,12 +760,25 @@ function teardownFlip() {
 }
 
 function commitTurnedPage(pushHistory) {
-  els.front.replaceChildren(...els.back.childNodes);
-  els.front.dataset.page = els.back.dataset.page;
-  els.front.dataset.rendered = els.back.dataset.rendered;
-  els.front.setAttribute("aria-label", els.back.getAttribute("aria-label") || "");
-  els.back.replaceChildren();
-  delete els.back.dataset.rendered;
+  const target = flip.target || stepPage(state.currentPage, flip.direction);
+  if (spreadActive()) {
+    const pair = spreadPair(target);
+    if (flip.direction > 0) {
+      adoptLeaf(els.underLeft, els.left);
+      adoptLeaf(els.back, els.front);
+    } else {
+      adoptLeaf(els.underLeft, els.left);
+      adoptLeaf(els.back, els.front);
+    }
+    if (els.paneLeft) els.paneLeft.classList.toggle("is-empty", !pair.left);
+    if (els.paneRight) els.paneRight.classList.toggle("is-empty", !pair.right);
+    if (!pair.left) clearLeaf(els.left);
+    if (!pair.right) clearLeaf(els.front);
+    commitPage(target, pushHistory);
+    prefetchAround(target);
+    return;
+  }
+  adoptLeaf(els.back, els.front);
   commitPage(Number(els.front.dataset.page), pushHistory);
   prefetchAround(state.currentPage);
 }
@@ -631,7 +819,11 @@ async function finishFlip(complete, pushHistory = false) {
   animation.cancel();
   setFlipAngle(end);
   if (complete) commitTurnedPage(pushHistory);
-  else els.front.replaceChildren(...els.flipFront.childNodes);
+  else if (els.flipFront.childElementCount) {
+    const turningLeaf = !spreadActive() || flip.direction > 0 ? els.front : els.left;
+    turningLeaf.replaceChildren(...els.flipFront.childNodes);
+    turningLeaf.hidden = false;
+  }
   teardownFlip();
 }
 
@@ -654,21 +846,28 @@ function nudge(direction) {
 
 async function showPageImmediate(page) {
   teardownFlip();
-  await renderInto(els.front, page);
-  els.front.className = "leaf front pdf-page";
-  els.front.hidden = false;
+  if (spreadActive()) await paintSpread(page);
+  else {
+    clearLeaf(els.left);
+    if (els.paneLeft) els.paneLeft.classList.remove("is-empty");
+    if (els.paneRight) els.paneRight.classList.remove("is-empty");
+    await renderInto(els.front, page);
+    els.front.className = "leaf front pdf-page";
+    els.front.hidden = false;
+  }
   els.back.hidden = true;
   els.back.className = "leaf back pdf-page";
   prefetchAround(page);
+  updateStatus();
 }
 
 async function turnBy(delta, pushHistory = false, pointer) {
-  const target = clampPage(state.currentPage + delta);
+  const target = stepPage(state.currentPage, delta);
   if (target === state.currentPage) {
     if (state.viewMode === "page") nudge(delta || 1);
     return;
   }
-  await goToPage(target, { pushHistory, animate: Math.abs(delta) === 1, pointer });
+  await goToPage(target, { pushHistory, animate: true, pointer });
 }
 
 async function goToPage(page, options = {}) {
@@ -690,7 +889,8 @@ async function goToPage(page, options = {}) {
 
   if (state.turning) return;
   const distance = target - state.currentPage;
-  const shouldAnimate = animate && !reduceMotion && state.turnStyle !== "none" && Math.abs(distance) === 1 && document.body.classList.contains("is-ready");
+  const naturalTarget = stepPage(state.currentPage, Math.sign(distance) || 1);
+  const shouldAnimate = animate && !reduceMotion && state.turnStyle !== "none" && document.body.classList.contains("is-ready") && target === naturalTarget && target !== state.currentPage;
 
   if (!shouldAnimate) {
     state.turning = true;
@@ -705,18 +905,7 @@ async function goToPage(page, options = {}) {
 
   state.turning = true;
   try {
-    if (state.turnStyle === "book") {
-      await flipToPage(target, pushHistory, options.pointer);
-      return;
-    }
-    await renderInto(els.back, target);
-    els.back.hidden = false;
-    els.front.classList.add("under");
-    els.back.classList.add(state.turnStyle === "fade" ? "enter-fade" : (distance > 0 ? "enter-from-right" : "enter-from-left"));
-    await waitForAnimation(els.back);
-    swapLeaves();
-    commitPage(target, pushHistory);
-    prefetchAround(target);
+    await flipToPage(target, pushHistory, options.pointer);
   } catch (error) {
     console.error(error);
     teardownFlip();
@@ -810,6 +999,26 @@ async function setViewMode(mode) {
   }
   if (isMobile()) closeSidebar();
   savePrefs();
+}
+
+function updateSpreadButtons() {
+  document.querySelectorAll("[data-spread]").forEach((node) => {
+    if (node === document.body) return;
+    node.classList.toggle("active", (node.dataset.spread === "double") === state.spread);
+  });
+}
+
+async function setSpreadMode(on) {
+  state.spread = Boolean(on);
+  updateSpreadButtons();
+  savePrefs();
+  if (state.viewMode !== "page" || !state.pdf) return;
+  if (state.fitMode === "page" || state.fitMode === "width") {
+    await setScale(measureScale(state.fitMode), state.fitMode);
+  } else {
+    sizeLeaves();
+    await showPageImmediate(state.currentPage);
+  }
 }
 
 function sectionTitleFor(page) {
@@ -1124,6 +1333,17 @@ function consumeIgnoredClick() {
 
 function handleStageTap(event) {
   if (state.viewMode !== "page") return;
+  if (spreadActive()) {
+    const stage = els.bookStage.getBoundingClientRect();
+    const x = event.clientX - stage.left;
+    const mid = stage.width / 2;
+    if (x < mid * 0.55) {
+      turnBy(-1, false, pagePointFromEvent(event, els.paneLeft));
+    } else if (x > mid + mid * 0.45) {
+      turnBy(1, false, pagePointFromEvent(event, els.paneRight));
+    } else toggleChrome();
+    return;
+  }
   const pointer = pagePointFromEvent(event);
   const ratio = pointer.x / Math.max(1, pointer.width);
   if (ratio < 0.28) turnBy(-1, false, pointer);
@@ -1144,7 +1364,7 @@ function bindGestures() {
       flip.dragging = true;
       state.turning = true;
       const direction = dx < 0 ? 1 : -1;
-      const pointer = pagePointFromEvent(event);
+      const pointer = pagePointFromEvent(event, spreadActive() ? (direction > 0 ? els.paneRight : els.paneLeft) : els.bookStage);
       prepareFlip(direction, pointer).then((ready) => {
         if (!ready) {
           flip.dragging = false;
@@ -1163,7 +1383,7 @@ function bindGestures() {
     }
     if (flip.dragging && flip.prepared) {
       if (flip.usingCurl && curlEngine) {
-        const point = pagePointFromEvent(event);
+        const point = pagePointFromEvent(event, turningPane());
         curlEngine.setTouch(point.x, point.y);
         curlEngine.render();
       } else {
@@ -1208,8 +1428,10 @@ function bindGestures() {
     if (state.viewMode !== "page" || state.turnStyle !== "book" || state.turning || flip.dragging) return;
     const rect = els.bookStage.getBoundingClientRect();
     const ratio = (event.clientX - rect.left) / Math.max(1, rect.width);
-    els.bookStage.classList.toggle("preview-next", ratio > 0.78 && state.currentPage < BOOK.pages);
-    els.bookStage.classList.toggle("preview-prev", ratio < 0.22 && state.currentPage > 1);
+    const canNext = stepPage(state.currentPage, 1) !== state.currentPage;
+    const canPrev = stepPage(state.currentPage, -1) !== state.currentPage;
+    els.bookStage.classList.toggle("preview-next", ratio > (spreadActive() ? 0.78 : 0.78) && canNext);
+    els.bookStage.classList.toggle("preview-prev", ratio < (spreadActive() ? 0.22 : 0.22) && canPrev);
   });
   els.bookStage.addEventListener("pointerleave", () => {
     if (!state.turning) els.bookStage.classList.remove("preview-next", "preview-prev");
@@ -1280,6 +1502,10 @@ function bindControls() {
   document.querySelectorAll("[data-view]").forEach((node) => {
     if (node === document.body) return;
     node.addEventListener("click", () => setViewMode(node.dataset.view));
+  });
+  document.querySelectorAll("[data-spread]").forEach((node) => {
+    if (node === document.body) return;
+    node.addEventListener("click", () => setSpreadMode(node.dataset.spread === "double"));
   });
 
   els.progressTrack.addEventListener("click", (event) => jumpFromTrack(els.progressTrack, event));
@@ -1386,6 +1612,7 @@ function bindControls() {
 async function init() {
   setTheme(state.theme);
   setTurnStyle(state.turnStyle);
+  updateSpreadButtons();
   document.body.dataset.view = state.viewMode;
   document.querySelectorAll("[data-view]").forEach((node) => {
     if (node === document.body) return;
@@ -1422,7 +1649,7 @@ async function init() {
     state.scale = state.fitMode === "actual" ? 1 : measureScale();
     sizeLeaves();
     updateFitButtons();
-    if (state.viewMode === "page") await renderInto(els.front, state.currentPage);
+    if (state.viewMode === "page") await showPageImmediate(state.currentPage);
     else {
       requestAnimationFrame(() => goToPage(state.currentPage, { animate: false }));
     }

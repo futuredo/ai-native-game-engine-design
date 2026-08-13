@@ -28,6 +28,8 @@ void main() {
 const FRAG = `
 precision mediump float;
 uniform sampler2D uFront;
+uniform sampler2D uBack;
+uniform float uHasBack;
 uniform vec3 uLight;
 uniform vec3 uPaper;
 varying vec2 vUV;
@@ -38,8 +40,10 @@ varying float vCurl;
 void main() {
   vec4 front = texture2D(uFront, vUV);
   vec4 reversePrint = texture2D(uFront, vec2(1.0 - vUV.x, vUV.y));
+  vec4 sheetBack = texture2D(uBack, vec2(1.0 - vUV.x, vUV.y));
   vec3 paper = mix(uPaper, reversePrint.rgb, 0.16);
-  vec3 albedo = vSide > 0.5 ? paper : front.rgb;
+  vec3 verso = mix(sheetBack.rgb, uPaper, 0.06);
+  vec3 albedo = vSide > 0.5 ? mix(paper, verso, uHasBack) : front.rgb;
   vec3 normal = normalize(vNormal);
   if (vSide > 0.5) normal = -normal;
   float lambert = 0.58 + 0.42 * max(dot(normal, normalize(uLight)), 0.0);
@@ -128,6 +132,8 @@ export function createPageCurl(canvas) {
     uResolution: gl.getUniformLocation(meshProg, "uResolution"),
     uPerspective: gl.getUniformLocation(meshProg, "uPerspective"),
     uFront: gl.getUniformLocation(meshProg, "uFront"),
+    uBack: gl.getUniformLocation(meshProg, "uBack"),
+    uHasBack: gl.getUniformLocation(meshProg, "uHasBack"),
     uLight: gl.getUniformLocation(meshProg, "uLight"),
     uPaper: gl.getUniformLocation(meshProg, "uPaper"),
   };
@@ -137,12 +143,18 @@ export function createPageCurl(canvas) {
     uResolution: gl.getUniformLocation(shadowProg, "uResolution"),
   };
 
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  function setupTexture(texture) {
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([241, 230, 209, 255]));
+    return texture;
+  }
+  const texture = setupTexture(gl.createTexture());
+  const textureBack = setupTexture(gl.createTexture());
+  let hasBack = false;
 
   let width = 1;
   let height = 1;
@@ -393,10 +405,14 @@ export function createPageCurl(canvas) {
     gl.uniform2f(mesh.uResolution, width, height);
     gl.uniform1f(mesh.uPerspective, 0.00085);
     gl.uniform1i(mesh.uFront, 0);
+    gl.uniform1i(mesh.uBack, 1);
+    gl.uniform1f(mesh.uHasBack, hasBack ? 1 : 0);
     gl.uniform3f(mesh.uLight, 0.28, -0.42, 0.86);
     gl.uniform3f(mesh.uPaper, 0.945, 0.905, 0.82);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, textureBack);
     bindMesh();
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuffer);
     gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_SHORT, 0);
@@ -419,11 +435,18 @@ export function createPageCurl(canvas) {
       if (nextW !== width || nextH !== height) rebuild(nextW, nextH);
       setOrigin();
     },
-    setTextures(frontCanvas) {
+    setTextures(frontCanvas, backCanvas) {
       if (!frontCanvas) return;
-      gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frontCanvas);
+      hasBack = Boolean(backCanvas);
+      gl.bindTexture(gl.TEXTURE_2D, textureBack);
+      if (backCanvas) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, backCanvas);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([241, 230, 209, 255]));
+      }
     },
     setCorner(nextCorner, nextDirection) {
       corner = nextCorner;

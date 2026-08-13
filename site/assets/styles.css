@@ -563,9 +563,56 @@ button:focus-visible {
 
 .book-stage {
   position: relative;
+  display: flex;
+  align-items: stretch;
   transform-style: preserve-3d;
   opacity: 0;
   transform: translateY(14px) scale(0.985);
+}
+.spread-pane {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+}
+.book-stage:not(.is-spread) .pane-left,
+.book-stage:not(.is-spread) .spread-spine { display: none; }
+.book-stage:not(.is-spread) .pane-right { flex: 1 1 100%; }
+.spread-spine {
+  position: relative;
+  z-index: 4;
+  flex: 0 0 14px;
+  margin: 0 -1px;
+  background:
+    linear-gradient(90deg, rgba(20, 12, 6, 0.28), rgba(20, 12, 6, 0.05) 36%, rgba(255, 255, 255, 0.18) 50%, rgba(20, 12, 6, 0.05) 64%, rgba(20, 12, 6, 0.28));
+  box-shadow: inset 0 0 12px rgba(20, 12, 6, 0.18);
+  pointer-events: none;
+}
+.spread-pane.is-empty {
+  background:
+    linear-gradient(180deg, #d8c9b0, #cbb89a 55%, #b89d78);
+  box-shadow: var(--leaf-shadow);
+}
+.reader-page[data-theme="night"] .spread-pane.is-empty {
+  background: linear-gradient(180deg, #2a3038, #1b2026);
+}
+.reader-page[data-theme="sage"] .spread-pane.is-empty {
+  background: linear-gradient(180deg, #c5d1bf, #a8b6a2);
+}
+.reader-page[data-theme="ink"] .spread-pane.is-empty {
+  background: linear-gradient(180deg, #c8c8c3, #a9a9a4);
+}
+.book-stage.is-spread .pane-left .leaf { border-radius: 6px 1px 1px 6px; }
+.book-stage.is-spread .pane-right .leaf { border-radius: 1px 6px 6px 1px; }
+.book-stage.is-spread .pane-left .leaf::before {
+  inset: 0 0 0 auto;
+  background: linear-gradient(270deg, rgba(40, 28, 14, 0.1), transparent);
+}
+.setting-note {
+  margin: 8px 2px 0;
+  color: var(--muted-chrome);
+  font-size: 11px;
+  line-height: 1.6;
 }
 .reader-page.is-ready .book-stage {
   opacity: 1;
@@ -728,7 +775,8 @@ button:focus-visible {
   transform: rotateY(-8deg);
   box-shadow: 8px 18px 40px rgba(28, 16, 8, 0.22);
 }
-.book-stage.preview-prev .leaf.front {
+.book-stage:not(.is-spread).preview-prev .leaf.front,
+.book-stage.is-spread.preview-prev .pane-left .leaf.left {
   transform-origin: right center;
   transform: rotateY(8deg);
   box-shadow: -8px 18px 40px rgba(28, 16, 8, 0.22);
@@ -823,9 +871,16 @@ button:focus-visible {
   pointer-events: none;
   filter: var(--page-filter, none);
 }
+.flip-sheet {
+  pointer-events: none;
+}
 .book-stage.is-flipping .page-curl { opacity: 0; }
-.book-stage.is-curling .leaf.front { visibility: hidden; }
-.book-stage.is-flipping .leaf.front { visibility: hidden; }
+.book-stage.is-curling:not(.is-spread) .leaf.front,
+.book-stage.is-flipping:not(.is-spread) .leaf.front { visibility: hidden; }
+.book-stage.is-spread.is-curling.flip-next .pane-right .leaf.front,
+.book-stage.is-spread.is-flipping.flip-next .pane-right .leaf.front { visibility: hidden; }
+.book-stage.is-spread.is-curling.flip-prev .pane-left .leaf.left,
+.book-stage.is-spread.is-flipping.flip-prev .pane-left .leaf.left { visibility: hidden; }
 .book-stage.is-flipping:not(.is-dragging) .leaf.under::after {
   animation: under-sweep 840ms ease;
 }
