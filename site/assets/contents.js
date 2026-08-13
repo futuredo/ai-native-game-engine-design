@@ -1,0 +1,39 @@
+import { BOOK } from "./book-data.js";
+
+const list = document.querySelector("#contents-list");
+
+const link = (item, className = "") => {
+  const anchor = document.createElement("a");
+  anchor.href = `reader.html?page=${item.page}`;
+  anchor.className = className;
+  anchor.innerHTML = `<span>${item.title}</span><small>第 ${item.page} 页</small>`;
+  return anchor;
+};
+
+const prelim = document.createElement("div");
+prelim.className = "contents-prelim";
+BOOK.prelim.slice(1).forEach((item) => prelim.append(link(item)));
+list.append(prelim);
+
+BOOK.parts.forEach((part, index) => {
+  const section = document.createElement("section");
+  section.className = "part-block";
+  const number = String(index + 1).padStart(2, "0");
+  const heading = document.createElement("div");
+  heading.className = "part-heading";
+  heading.innerHTML = `<span>${number}</span><a href="reader.html?page=${part.page}">${part.title}</a>`;
+  const chapters = document.createElement("div");
+  chapters.className = "chapter-links";
+  part.chapters.forEach((chapter) => chapters.append(link(chapter)));
+  section.append(heading, chapters);
+  list.append(section);
+});
+
+const appendix = document.createElement("section");
+appendix.className = "part-block appendix-block";
+appendix.innerHTML = `<div class="part-heading"><span>A—F</span><strong>附录与版本说明</strong></div>`;
+const appendixLinks = document.createElement("div");
+appendixLinks.className = "chapter-links";
+BOOK.appendices.forEach((item) => appendixLinks.append(link(item)));
+appendix.append(appendixLinks);
+list.append(appendix);
