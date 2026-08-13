@@ -4,18 +4,32 @@ import { BOOK, ALL_SECTIONS } from "./book-data.js";
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
 
 const STORAGE_KEY = "ai-native-reader";
-const THEME_COLORS = { paper: "#d6cfc2", parchment: "#c4a97a", night: "#101318" };
-const THEMES = ["paper", "parchment", "night"];
+const THEME_COLORS = {
+  paper: "#d6cfc2",
+  parchment: "#c4a97a",
+  sage: "#c5d1bf",
+  night: "#101318",
+  ink: "#b7b7b2",
+};
+const THEMES = ["paper", "parchment", "sage", "night", "ink"];
+const TURN_STYLES = ["cover", "fade", "none"];
+const MUSIC_PRESETS = [
+  { id: "3778678", title: "热歌榜" },
+  { id: "19723756", title: "飙升榜" },
+  { id: "3779629", title: "新歌榜" },
+  { id: "2884035", title: "原创榜" },
+];
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const prefs = loadPrefs();
 const initialTheme = THEMES.includes(prefs.theme)
   ? prefs.theme
   : (matchMedia("(prefers-color-scheme: dark)").matches ? "night" : "paper");
+const pageParams = new URLSearchParams(location.search);
 
 const state = {
   pdf: null,
-  currentPage: clampPage(Number(new URLSearchParams(location.search).get("page")) || 1),
+  currentPage: clampPage(pageParams.get("page") || prefs.lastPage || 1),
   scale: 1,
   baseViewport: null,
   rendered: new Map(),
@@ -24,11 +38,24 @@ const state = {
   fitMode: prefs.fitMode ?? "page",
   viewMode: prefs.viewMode === "scroll" ? "scroll" : "page",
   theme: initialTheme,
+  brightness: clampRange(prefs.brightness ?? 100, 70, 120),
+  warmth: clampRange(prefs.warmth ?? 0, 0, 45),
+  turnStyle: TURN_STYLES.includes(prefs.turnStyle) ? prefs.turnStyle : "cover",
+  bookmarks: Array.isArray(prefs.bookmarks) ? prefs.bookmarks : [],
+  playlistId: String(prefs.playlistId || ""),
+  playlistTitle: prefs.playlistTitle || "",
+  playlistList: Boolean(prefs.playlistList),
   turning: false,
   chromeHidden: false,
   sidebarOpen: false,
+  settingsOpen: false,
+  musicOpen: false,
   hoveringChrome: false,
   pagesBuilt: false,
+  focus: false,
+  wakeLockOn: Boolean(prefs.wakeLockOn),
+  wakeLock: null,
+  sleepUntil: 0,
 };
 
 const els = {
@@ -45,7 +72,7 @@ const els = {
   mobilePageLabel: document.querySelector("#mobile-page-label"),
   sectionLabel: document.querySelector("#section-label"),
   progressBar: document.querySelector("#progress-bar"),
-  quietProgress: document.querySelector("#quiet-progress-bar"),
+  quietProgressBar: document.querySelector("#quiet-progress-bar"),
   progressLabel: document.querySelector("#progress-label"),
   progressTrack: document.querySelector("#progress-track"),
   zoomLabel: document.querySelector("#zoom-label"),
@@ -67,6 +94,26 @@ const els = {
   live: document.querySelector("#page-live"),
   themeMeta: document.querySelector('meta[name="theme-color"]'),
   error: document.querySelector("#error-toast"),
+  settings: document.querySelector("#settings-drawer"),
+  settingsButton: document.querySelector("#settings-button"),
+  closeSettings: document.querySelector("#close-settings"),
+  bookmarkButton: document.querySelector("#bookmark-button"),
+  bookmarkList: document.querySelector("#bookmark-list"),
+  remainLabel: document.querySelector("#remain-label"),
+  brightness: document.querySelector("#brightness"),
+  warmth: document.querySelector("#warmth"),
+  focusMode: document.querySelector("#focus-mode"),
+  wakeLockButton: document.querySelector("#wake-lock"),
+  quietProgress: document.querySelector("#quiet-progress"),
+  musicToggle: document.querySelector("#music-toggle"),
+  musicWidget: document.querySelector("#music-widget"),
+  closeMusic: document.querySelector("#close-music"),
+  musicForm: document.querySelector("#music-form"),
+  playlistInput: document.querySelector("#playlist-input"),
+  musicPresets: document.querySelector("#music-presets"),
+  musicPlayer: document.querySelector("#music-player"),
+  togglePlaylist: document.querySelector("#toggle-playlist"),
+  sleepLabel: document.querySelector("#sleep-label"),
 };
 
 let pageObserver;
@@ -91,7 +138,20 @@ function savePrefs() {
     theme: state.theme,
     viewMode: state.viewMode,
     fitMode: state.fitMode,
+    brightness: state.brightness,
+    warmth: state.warmth,
+    turnStyle: state.turnStyle,
+    lastPage: state.currentPage,
+    bookmarks: state.bookmarks,
+    playlistId: state.playlistId,
+    playlistTitle: state.playlistTitle,
+    playlistList: state.playlistList,
+    wakeLockOn: state.wakeLockOn,
   }));
+}
+
+function clampRange(value, min, max) {
+  return Math.min(max, Math.max(min, Number(value) || min));
 }
 
 function clampPage(page) {
@@ -184,8 +244,13 @@ function updateStatus() {
   els.sectionLabel.textContent = section;
   els.progressLabel.textContent = `${percent}%`;
   els.progressBar.style.width = `${percent}%`;
-  els.quietProgress.style.width = `${percent}%`;
+  els.quietProgressBar.style.width = `${percent}%`;
   els.progressTrack.setAttribute("aria-valuenow", String(state.currentPage));
+  els.quietProgress.setAttribute("aria-valuenow", String(state.currentPage));
+  const remain = Math.max(1, Math.round((BOOK.pages - state.currentPage + 1) * 1.6));
+  els.remainLabel.textContent = remain >= 60
+    ? `大约还要 ${Math.floor(remain / 60)} 小时 ${remain % 60} 分钟`
+    : `大约还要 ${remain} 分钟`;
   els.mobilePrevious.disabled = state.currentPage <= 1;
   els.mobileNext.disabled = state.currentPage >= BOOK.pages;
   els.edgePrev.disabled = state.currentPage <= 1;
@@ -197,6 +262,8 @@ function updateStatus() {
 function commitPage(page, pushHistory) {
   state.currentPage = page;
   updateStatus();
+  updateBookmarkButton();
+  savePrefs();
   const url = new URL(location.href);
   url.searchParams.set("page", page);
   history[pushHistory ? "pushState" : "replaceState"]({}, "", url);
@@ -438,7 +505,7 @@ async function goToPage(page, { pushHistory = false, animate = true } = {}) {
 
   if (state.turning) return;
   const distance = target - state.currentPage;
-  const shouldAnimate = animate && !reduceMotion && Math.abs(distance) === 1 && document.body.classList.contains("is-ready");
+  const shouldAnimate = animate && !reduceMotion && state.turnStyle !== "none" && Math.abs(distance) === 1 && document.body.classList.contains("is-ready");
 
   if (!shouldAnimate) {
     state.turning = true;
@@ -456,7 +523,7 @@ async function goToPage(page, { pushHistory = false, animate = true } = {}) {
     await renderInto(els.back, target);
     els.back.hidden = false;
     els.front.classList.add("under");
-    els.back.classList.add(distance > 0 ? "enter-from-right" : "enter-from-left");
+    els.back.classList.add(state.turnStyle === "fade" ? "enter-fade" : (distance > 0 ? "enter-from-right" : "enter-from-left"));
     await waitForAnimation(els.back);
     swapLeaves();
     commitPage(target, pushHistory);
@@ -487,6 +554,18 @@ function updateCurrentPageFromScroll() {
   if (closest !== state.currentPage) commitPage(closest, false);
 }
 
+function applyPageFilter() {
+  const night = state.theme === "night" ? 0.86 : 1;
+  const ink = state.theme === "ink" ? 0.94 : 1;
+  const brightness = (state.brightness / 100) * night * ink;
+  const warmth = state.warmth / 100;
+  const grayscale = state.theme === "ink" ? 1 : 0;
+  document.body.style.setProperty(
+    "--page-filter",
+    `brightness(${brightness}) sepia(${warmth}) saturate(${state.theme === "night" ? 0.94 : 1}) grayscale(${grayscale})`,
+  );
+}
+
 function setTheme(theme) {
   state.theme = THEMES.includes(theme) ? theme : "paper";
   document.body.dataset.theme = state.theme;
@@ -494,6 +573,17 @@ function setTheme(theme) {
   document.querySelectorAll("[data-theme]").forEach((node) => {
     if (node === document.body) return;
     node.classList.toggle("active", node.dataset.theme === state.theme);
+  });
+  applyPageFilter();
+  savePrefs();
+}
+
+function setTurnStyle(style) {
+  state.turnStyle = TURN_STYLES.includes(style) ? style : "cover";
+  document.body.dataset.turn = state.turnStyle;
+  document.querySelectorAll("[data-turn]").forEach((node) => {
+    if (node === document.body) return;
+    node.classList.toggle("active", node.dataset.turn === state.turnStyle);
   });
   savePrefs();
 }
@@ -532,6 +622,241 @@ async function setViewMode(mode) {
   savePrefs();
 }
 
+function sectionTitleFor(page) {
+  return ALL_SECTIONS[currentSectionIndex(page)].title;
+}
+
+function isBookmarked(page = state.currentPage) {
+  return state.bookmarks.some((item) => item.page === page);
+}
+
+function updateBookmarkButton() {
+  const marked = isBookmarked();
+  els.bookmarkButton.setAttribute("aria-pressed", String(marked));
+  els.bookmarkButton.setAttribute("aria-label", marked ? "取消书签" : "添加书签");
+}
+
+function renderBookmarks() {
+  els.bookmarkList.replaceChildren();
+  if (!state.bookmarks.length) {
+    const empty = document.createElement("p");
+    empty.className = "bookmark-empty";
+    empty.textContent = "还没有书签。读到想回头看的地方，点右上角的书签即可。";
+    els.bookmarkList.append(empty);
+    return;
+  }
+  [...state.bookmarks].sort((a, b) => a.page - b.page).forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "bookmark-item";
+    const link = createOutlineLink({ title: `第 ${item.page} 页 · ${item.title}`, page: item.page });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "icon-button";
+    remove.setAttribute("aria-label", `删除书签：第 ${item.page} 页`);
+    remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>';
+    remove.addEventListener("click", () => {
+      state.bookmarks = state.bookmarks.filter((mark) => mark.page !== item.page);
+      savePrefs();
+      updateBookmarkButton();
+      renderBookmarks();
+    });
+    row.append(link, remove);
+    els.bookmarkList.append(row);
+  });
+}
+
+function toggleBookmark() {
+  if (isBookmarked()) {
+    state.bookmarks = state.bookmarks.filter((item) => item.page !== state.currentPage);
+  } else {
+    state.bookmarks.push({ page: state.currentPage, title: sectionTitleFor(state.currentPage), at: Date.now() });
+  }
+  savePrefs();
+  updateBookmarkButton();
+  renderBookmarks();
+}
+
+function setSidebarTab(tab) {
+  document.querySelectorAll(".sidebar-tab").forEach((button) => {
+    button.classList.toggle("active", button.dataset.sidebarTab === tab);
+    button.setAttribute("aria-selected", String(button.dataset.sidebarTab === tab));
+  });
+  document.querySelectorAll("[data-sidebar-panel]").forEach((panel) => {
+    panel.hidden = panel.dataset.sidebarPanel !== tab;
+  });
+}
+
+function openSettings() {
+  state.settingsOpen = true;
+  state.chromeHidden = false;
+  document.body.classList.add("settings-open");
+  document.body.classList.remove("chrome-hidden");
+  els.settings.hidden = false;
+  els.backdrop.hidden = false;
+  els.settingsButton.setAttribute("aria-expanded", "true");
+}
+
+function closeSettings() {
+  state.settingsOpen = false;
+  document.body.classList.remove("settings-open");
+  els.settings.hidden = true;
+  if (!state.sidebarOpen) els.backdrop.hidden = true;
+  els.settingsButton.setAttribute("aria-expanded", "false");
+  scheduleHideChrome();
+}
+
+function toggleSettings() {
+  if (state.settingsOpen) closeSettings();
+  else {
+    closeSidebar();
+    openSettings();
+  }
+}
+
+function setFocusMode(on) {
+  state.focus = on;
+  document.body.classList.toggle("focus-mode", on);
+  els.focusMode.classList.toggle("active", on);
+  els.focusMode.setAttribute("aria-pressed", String(on));
+  if (on) {
+    closeSettings();
+    closeSidebar();
+    hideChrome();
+  }
+}
+
+async function setWakeLock(on) {
+  state.wakeLockOn = on;
+  els.wakeLockButton.classList.toggle("active", on);
+  els.wakeLockButton.setAttribute("aria-pressed", String(on));
+  savePrefs();
+  try {
+    if (on) {
+      if (!("wakeLock" in navigator)) {
+        showError("当前浏览器不支持屏幕常亮。");
+        state.wakeLockOn = false;
+        els.wakeLockButton.classList.remove("active");
+        return;
+      }
+      state.wakeLock = await navigator.wakeLock.request("screen");
+      state.wakeLock.addEventListener("release", () => {
+        if (state.wakeLockOn && document.visibilityState === "visible") {
+          navigator.wakeLock.request("screen").then((lock) => { state.wakeLock = lock; }).catch(() => {});
+        }
+      });
+    } else {
+      await state.wakeLock?.release();
+      state.wakeLock = null;
+    }
+  } catch {
+    showError("无法保持屏幕常亮，可能需要先与页面交互。");
+  }
+}
+
+function parsePlaylistId(input) {
+  const value = String(input || "").trim();
+  if (!value) return "";
+  if (/^\d+$/.test(value)) return value;
+  const fromQuery = value.match(/[?&#]id=(\d+)/);
+  if (fromQuery) return fromQuery[1];
+  const fromPath = value.match(/playlist\/(\d+)/);
+  if (fromPath) return fromPath[1];
+  return "";
+}
+
+function playlistName(id) {
+  return MUSIC_PRESETS.find((item) => item.id === id)?.title || state.playlistTitle || `歌单 ${id}`;
+}
+
+function renderMusicPresets() {
+  els.musicPresets.replaceChildren();
+  MUSIC_PRESETS.forEach((item) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = item.title;
+    button.classList.toggle("active", item.id === state.playlistId);
+    button.addEventListener("click", () => loadPlaylist(item.id, item.title));
+    els.musicPresets.append(button);
+  });
+}
+
+function renderMusicPlayer() {
+  els.musicPlayer.replaceChildren();
+  els.togglePlaylist.hidden = !state.playlistId;
+  if (!state.playlistId) return;
+  const height = state.playlistList ? 430 : 66;
+  const frame = document.createElement("iframe");
+  frame.title = "网易云音乐播放器";
+  frame.allow = "autoplay; encrypted-media";
+  frame.referrerPolicy = "no-referrer-when-downgrade";
+  frame.src = `https://music.163.com/outchain/player?type=0&id=${encodeURIComponent(state.playlistId)}&auto=0&height=${height}`;
+  els.musicPlayer.classList.toggle("is-list", state.playlistList);
+  els.musicPlayer.append(frame);
+  els.togglePlaylist.textContent = state.playlistList ? "收起歌单列表" : "展开歌单列表";
+  els.togglePlaylist.hidden = false;
+  renderMusicPresets();
+}
+
+function loadPlaylist(id, title = "") {
+  const playlistId = parsePlaylistId(id);
+  if (!playlistId) {
+    showError("请粘贴网易云歌单链接，或直接输入歌单数字 ID。");
+    return;
+  }
+  state.playlistId = playlistId;
+  state.playlistTitle = title || playlistName(playlistId);
+  els.playlistInput.value = `https://music.163.com/playlist?id=${playlistId}`;
+  savePrefs();
+  renderMusicPlayer();
+}
+
+function openMusic() {
+  state.musicOpen = true;
+  els.musicWidget.hidden = false;
+  els.musicToggle.setAttribute("aria-expanded", "true");
+  renderMusicPresets();
+  if (state.playlistId) renderMusicPlayer();
+}
+
+function closeMusic() {
+  state.musicOpen = false;
+  els.musicWidget.hidden = true;
+  els.musicToggle.setAttribute("aria-expanded", "false");
+}
+
+function toggleMusic() {
+  if (state.musicOpen) closeMusic();
+  else openMusic();
+}
+
+function setSleep(minutes) {
+  clearTimeout(setSleep.timer);
+  document.querySelectorAll("[data-sleep]").forEach((button) => {
+    button.classList.toggle("active", Number(button.dataset.sleep) === minutes);
+  });
+  if (!minutes) {
+    state.sleepUntil = 0;
+    els.sleepLabel.textContent = "";
+    return;
+  }
+  state.sleepUntil = Date.now() + minutes * 60 * 1000;
+  els.sleepLabel.textContent = `${minutes} 分钟后停止播放`;
+  setSleep.timer = setTimeout(() => {
+    els.musicPlayer.replaceChildren();
+    state.sleepUntil = 0;
+    els.sleepLabel.textContent = "定时已到，音乐已停止。再次导入或点选歌单即可继续。";
+    document.querySelectorAll("[data-sleep]").forEach((button) => {
+      button.classList.toggle("active", button.dataset.sleep === "0");
+    });
+  }, minutes * 60 * 1000);
+}
+
+function jumpFromTrack(track, event) {
+  const rect = track.getBoundingClientRect();
+  const ratio = (event.clientX - rect.left) / Math.max(1, rect.width);
+  goToPage(Math.round(ratio * (BOOK.pages - 1)) + 1, { pushHistory: true, animate: false });
+}
+
 function showChrome() {
   state.chromeHidden = false;
   document.body.classList.remove("chrome-hidden");
@@ -539,7 +864,7 @@ function showChrome() {
 }
 
 function hideChrome() {
-  if (state.sidebarOpen || state.hoveringChrome || !els.hint.hidden) return;
+  if (state.sidebarOpen || state.settingsOpen || state.hoveringChrome || !els.hint.hidden) return;
   state.chromeHidden = true;
   document.body.classList.add("chrome-hidden");
 }
@@ -557,7 +882,7 @@ function toggleChrome() {
 function closeSidebar() {
   state.sidebarOpen = false;
   document.body.classList.remove("sidebar-open");
-  els.backdrop.hidden = true;
+  if (!state.settingsOpen) els.backdrop.hidden = true;
   els.menu.setAttribute("aria-expanded", "false");
   scheduleHideChrome();
 }
@@ -667,7 +992,10 @@ function bindGestures() {
 function bindControls() {
   els.menu.addEventListener("click", toggleSidebar);
   els.closeSidebar.addEventListener("click", closeSidebar);
-  els.backdrop.addEventListener("click", closeSidebar);
+  els.backdrop.addEventListener("click", () => {
+    closeSidebar();
+    closeSettings();
+  });
   els.previousChapter.addEventListener("click", () => goToPage(ALL_SECTIONS[currentSectionIndex() - 1]?.page, { pushHistory: true, animate: false }));
   els.nextChapter.addEventListener("click", () => goToPage(ALL_SECTIONS[currentSectionIndex() + 1]?.page, { pushHistory: true, animate: false }));
   els.zoomIn.addEventListener("click", () => setScale(state.scale + 0.12));
@@ -698,9 +1026,49 @@ function bindControls() {
     node.addEventListener("click", () => setViewMode(node.dataset.view));
   });
 
-  els.progressTrack.addEventListener("click", (event) => {
-    const ratio = event.offsetX / Math.max(1, els.progressTrack.clientWidth);
-    goToPage(Math.round(ratio * (BOOK.pages - 1)) + 1, { pushHistory: true, animate: false });
+  els.progressTrack.addEventListener("click", (event) => jumpFromTrack(els.progressTrack, event));
+  els.quietProgress.addEventListener("click", (event) => jumpFromTrack(els.quietProgress, event));
+  els.settingsButton.addEventListener("click", toggleSettings);
+  els.closeSettings.addEventListener("click", closeSettings);
+  els.bookmarkButton.addEventListener("click", toggleBookmark);
+  els.brightness.addEventListener("input", () => {
+    state.brightness = Number(els.brightness.value);
+    applyPageFilter();
+    savePrefs();
+  });
+  els.warmth.addEventListener("input", () => {
+    state.warmth = Number(els.warmth.value);
+    applyPageFilter();
+    savePrefs();
+  });
+  els.focusMode.addEventListener("click", () => setFocusMode(!state.focus));
+  els.wakeLockButton.addEventListener("click", () => setWakeLock(!state.wakeLockOn));
+  els.musicToggle.addEventListener("click", toggleMusic);
+  document.addEventListener("pointerdown", (event) => {
+    if (state.musicOpen && !event.target.closest("#music-widget, #music-toggle")) closeMusic();
+  });
+  els.closeMusic.addEventListener("click", closeMusic);
+  els.musicForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    loadPlaylist(els.playlistInput.value);
+  });
+  els.togglePlaylist.addEventListener("click", () => {
+    state.playlistList = !state.playlistList;
+    savePrefs();
+    renderMusicPlayer();
+  });
+  document.querySelectorAll("[data-turn]").forEach((node) => {
+    if (node === document.body) return;
+    node.addEventListener("click", () => setTurnStyle(node.dataset.turn));
+  });
+  document.querySelectorAll("[data-sleep]").forEach((button) => {
+    button.addEventListener("click", () => setSleep(Number(button.dataset.sleep)));
+  });
+  document.querySelectorAll(".sidebar-tab").forEach((button) => {
+    button.addEventListener("click", () => setSidebarTab(button.dataset.sidebarTab));
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state.wakeLockOn) setWakeLock(true);
   });
 
   els.stage.addEventListener("scroll", () => {
@@ -724,7 +1092,7 @@ function bindControls() {
   document.addEventListener("mousemove", (event) => {
     const y = event.clientY;
     const x = event.clientX;
-    state.hoveringChrome = y < 70 || y > window.innerHeight - 92 || x < 18 || x > window.innerWidth - 18 || Boolean(event.target.closest(".reader-chrome"));
+    state.hoveringChrome = y < 70 || y > window.innerHeight - 92 || x > window.innerWidth - 18 || Boolean(event.target.closest(".reader-chrome"));
     if (state.hoveringChrome) showChrome();
     else scheduleHideChrome();
   });
@@ -742,9 +1110,15 @@ function bindControls() {
     if (key === "Home") goToPage(1, { pushHistory: true, animate: false });
     if (key === "End") goToPage(BOOK.pages, { pushHistory: true, animate: false });
     if (key.toLowerCase() === "t") cycleTheme();
+    if (key.toLowerCase() === "b") toggleBookmark();
+    if (key.toLowerCase() === "m") toggleMusic();
+    if (key.toLowerCase() === "s") toggleSettings();
     if (key.toLowerCase() === "f") els.fullscreen.click();
     if (key === "Escape") {
-      if (state.sidebarOpen) closeSidebar();
+      if (state.settingsOpen) closeSettings();
+      else if (state.musicOpen) closeMusic();
+      else if (state.sidebarOpen) closeSidebar();
+      else if (state.focus) setFocusMode(false);
       else showChrome();
     }
   });
@@ -754,11 +1128,24 @@ function bindControls() {
 
 async function init() {
   setTheme(state.theme);
+  setTurnStyle(state.turnStyle);
   document.body.dataset.view = state.viewMode;
   document.querySelectorAll("[data-view]").forEach((node) => {
     if (node === document.body) return;
     node.classList.toggle("active", node.dataset.view === state.viewMode);
   });
+  els.brightness.value = String(state.brightness);
+  els.warmth.value = String(state.warmth);
+  applyPageFilter();
+  renderBookmarks();
+  updateBookmarkButton();
+  renderMusicPresets();
+  if (state.playlistId) els.playlistInput.value = `https://music.163.com/playlist?id=${state.playlistId}`;
+  if (state.wakeLockOn) {
+    els.wakeLockButton.classList.add("active");
+    els.wakeLockButton.setAttribute("aria-pressed", "true");
+    document.addEventListener("pointerdown", () => setWakeLock(true), { once: true });
+  }
   buildOutline();
   bindControls();
   updateStatus();

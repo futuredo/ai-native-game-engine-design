@@ -261,6 +261,16 @@ button:focus-visible {
   --leaf-shadow: 0 1px 0 rgba(255, 248, 230, 0.5) inset, 0 0 0 1px rgba(92, 58, 16, 0.08), 0 22px 54px rgba(72, 42, 8, 0.22), 0 4px 14px rgba(72, 42, 8, 0.1);
 }
 
+.reader-page[data-theme="sage"] {
+  --desk: #c5d1bf;
+  --desk-deep: #a8b6a2;
+  --desk-glow: rgba(226, 240, 220, 0.5);
+  --chrome: rgba(244, 248, 240, 0.88);
+  --chrome-strong: rgba(247, 251, 244, 0.96);
+  --chrome-border: rgba(48, 72, 42, 0.12);
+  --leaf-shadow: 0 1px 0 rgba(255, 255, 255, 0.45) inset, 0 0 0 1px rgba(36, 56, 32, 0.06), 0 22px 54px rgba(28, 48, 24, 0.16);
+}
+
 .reader-page[data-theme="night"] {
   --desk: #1a2028;
   --desk-deep: #0d1116;
@@ -275,6 +285,17 @@ button:focus-visible {
   --turn-shadow: rgba(0, 0, 0, 0.45);
   --hint: rgba(8, 10, 14, 0.72);
   color-scheme: dark;
+}
+
+.reader-page[data-theme="ink"] {
+  --desk: #b7b7b2;
+  --desk-deep: #9a9a95;
+  --desk-glow: rgba(236, 236, 230, 0.42);
+  --chrome: rgba(236, 236, 232, 0.9);
+  --chrome-strong: rgba(244, 244, 240, 0.96);
+  --chrome-border: rgba(40, 40, 36, 0.12);
+  --chrome-text: #222;
+  --muted-chrome: #666;
 }
 
 .desk {
@@ -320,7 +341,7 @@ button:focus-visible {
   left: 0;
   z-index: 50;
   display: grid;
-  grid-template-columns: auto minmax(180px, 1fr) auto auto;
+  grid-template-columns: auto minmax(120px, 1fr) auto auto;
   align-items: center;
   height: 58px;
   border-bottom: 1px solid var(--chrome-border);
@@ -330,6 +351,18 @@ button:focus-visible {
   color: var(--chrome-text);
   transition: transform 420ms cubic-bezier(0.22, 0.8, 0.2, 1), opacity 320ms ease;
 }
+
+.header-actions {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  padding-right: 6px;
+}
+.header-actions .icon-button { color: var(--chrome-text); }
+.header-actions .icon-button[aria-pressed="true"],
+.header-actions .icon-button[aria-expanded="true"] { color: var(--blue-strong); background: color-mix(in srgb, var(--blue) 12%, transparent); }
+#bookmark-button svg { fill: none; }
+#bookmark-button[aria-pressed="true"] svg { fill: currentColor; }
 
 .icon-button {
   display: inline-grid;
@@ -395,7 +428,7 @@ button:focus-visible {
 .tool-row svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
 
 .chapter-sidebar,
-.reader-tools {
+.settings-drawer {
   position: fixed;
   z-index: 46;
   top: 58px;
@@ -422,6 +455,27 @@ button:focus-visible {
 
 .sidebar-heading { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 14px 22px; border-bottom: 1px solid var(--chrome-border); }
 .sidebar-heading h1 { margin: 0; font-size: 18px; }
+.sidebar-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 8px 12px 0; gap: 6px; }
+.sidebar-tab {
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted-chrome);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 720;
+  cursor: pointer;
+}
+.sidebar-tab.active { color: var(--blue-strong); background: color-mix(in srgb, var(--blue) 12%, transparent); }
+.bookmark-empty { margin: 28px 18px; color: var(--muted-chrome); font-size: 13px; line-height: 1.7; }
+.bookmark-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0;
+}
+.bookmark-item a { flex: 1; }
+.bookmark-item .icon-button { width: 32px; height: 32px; flex: 0 0 auto; color: var(--muted-chrome); }
 .close-sidebar { width: 36px; height: 36px; }
 .close-sidebar svg { width: 18px; height: 18px; }
 .sidebar-scroll { overflow-y: auto; padding: 14px 12px 20px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--chrome-text) 28%, transparent) transparent; }
@@ -464,6 +518,8 @@ button:focus-visible {
 
 .sidebar-prefs { display: grid; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--chrome-border); }
 .pref-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.theme-swatches { display: flex; flex-wrap: wrap; }
+.theme-swatches button { flex: 1 1 30%; }
 .pref-row button {
   min-height: 34px;
   padding: 0 8px;
@@ -582,8 +638,8 @@ button:focus-visible {
 }
 @keyframes page-loading { to { background-position: -220% 0; } }
 
-.reader-page[data-theme="night"] .leaf,
-.reader-page[data-theme="night"] .pages .pdf-page { filter: brightness(0.86) saturate(0.94); }
+.leaf,
+.pages .pdf-page { filter: var(--page-filter, none); }
 
 .leaf.front { z-index: 2; }
 .leaf.back { z-index: 1; }
@@ -595,6 +651,10 @@ button:focus-visible {
 }
 .leaf.enter-from-left {
   animation: cover-in-left 520ms cubic-bezier(0.22, 0.82, 0.16, 1) both;
+}
+.leaf.enter-fade {
+  z-index: 4;
+  animation: fade-in-page 380ms ease both;
 }
 .leaf.enter-from-right::after,
 .leaf.enter-from-left::after {
@@ -624,6 +684,10 @@ button:focus-visible {
 @keyframes fold-fade {
   0% { opacity: 0.85; }
   100% { opacity: 0; }
+}
+@keyframes fade-in-page {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes page-nudge {
   0%, 100% { transform: translateX(0); }
@@ -709,14 +773,41 @@ button:focus-visible {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.reader-tools {
+.settings-drawer {
   right: 0;
-  width: 228px;
-  align-content: start;
-  overflow-y: auto;
-  padding: 24px 16px 28px;
+  width: min(360px, 92vw);
+  grid-template-rows: auto 1fr;
   border-left: 1px solid var(--chrome-border);
+  transform: translateX(106%);
+  box-shadow: -16px 0 40px rgba(20, 14, 8, 0.08);
 }
+.reader-page.settings-open .settings-drawer {
+  transform: translateX(0);
+}
+.settings-scroll { overflow-y: auto; padding: 8px 18px 32px; scrollbar-width: thin; }
+.page-status small { color: var(--muted-chrome); font-size: 12px; }
+.theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.theme-chip {
+  min-height: 40px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 8px;
+  color: var(--muted-chrome);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.theme-chip.active { color: var(--blue-strong); background: color-mix(in srgb, var(--blue) 12%, transparent); border-color: transparent; }
+.slider-row {
+  display: grid;
+  grid-template-columns: 24px 1fr 24px;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0 16px;
+  color: var(--muted-chrome);
+  font-size: 11px;
+}
+.slider-row input { width: 100%; accent-color: #1787cc; }
 .page-status { display: grid; gap: 10px; justify-items: center; margin-bottom: 18px; color: var(--muted-chrome); font-size: 13px; }
 .page-status strong { color: var(--chrome-text); font-size: 14px; }
 .progress-track {
@@ -868,11 +959,72 @@ button:focus-visible {
   opacity: 0;
   pointer-events: none;
 }
-.reader-page.chrome-hidden .reader-tools {
-  transform: translateX(108%);
-  opacity: 0;
+.reader-page.chrome-hidden:not(.settings-open) .settings-drawer {
   pointer-events: none;
 }
+
+.music-widget {
+  position: fixed;
+  z-index: 47;
+  left: 18px;
+  bottom: 78px;
+  width: min(360px, calc(100vw - 24px));
+  padding: 16px 16px 14px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 16px;
+  color: var(--chrome-text);
+  background: var(--chrome-strong);
+  box-shadow: 0 18px 50px rgba(20, 14, 8, 0.16);
+  backdrop-filter: blur(20px);
+}
+.reader-page.chrome-hidden .music-widget { bottom: 18px; }
+.music-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.music-head strong { font-size: 15px; }
+.music-copy { margin: 0 0 12px; color: var(--muted-chrome); font-size: 12px; line-height: 1.6; }
+.music-import { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.music-import input {
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 8px;
+  color: var(--chrome-text);
+  background: color-mix(in srgb, var(--chrome-text) 4%, transparent);
+  font: inherit;
+  font-size: 13px;
+}
+.music-import button,
+.music-presets button,
+.music-timer button {
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 8px;
+  color: var(--chrome-text);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.music-import button { color: white; background: var(--blue-strong); border-color: transparent; }
+.music-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.music-presets button { height: 32px; font-size: 12px; }
+.music-presets button.active,
+.music-timer button.active { color: var(--blue-strong); background: color-mix(in srgb, var(--blue) 12%, transparent); border-color: transparent; }
+.music-player {
+  overflow: hidden;
+  border-radius: 8px;
+  background: #f5f5f5;
+}
+.music-player iframe { display: block; width: 100%; height: 90px; border: 0; }
+.music-player.is-list iframe { height: 360px; }
+.music-timer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.music-timer span { margin-right: 4px; color: var(--muted-chrome); font-size: 12px; }
+.music-timer button { height: 30px; padding: 0 10px; font-size: 12px; }
+.music-widget small { display: block; margin-top: 8px; color: var(--muted-chrome); font-size: 11px; min-height: 16px; }
+
+.reader-page.focus-mode .desk { filter: brightness(0.82) saturate(0.92); }
+.quiet-progress { cursor: pointer; pointer-events: auto; }
 .reader-page.chrome-hidden .reader-dock {
   transform: translateY(130%);
   opacity: 0;
@@ -883,10 +1035,9 @@ button:focus-visible {
 }
 
 @media (max-width: 1120px) {
-  .reader-tools { display: none; }
   .reader-brand span { display: none; }
-  .chapter-nav button,
-  .chapter-nav a { padding: 0 14px; }
+  .chapter-nav { display: none; }
+  .reader-header { grid-template-columns: auto minmax(0, 1fr) auto; }
 }
 
 @media (max-width: 760px) {
@@ -918,8 +1069,10 @@ button:focus-visible {
   .menu-button { margin: 0 4px 0 8px; }
   .reader-brand { font-size: 14px; }
   .chapter-nav { display: none; }
-  .download-link { padding: 0 14px; }
+  .download-link { padding: 0 10px; }
   .download-link span { display: none; }
+  .music-widget { left: 12px; right: 12px; width: auto; }
+  .settings-drawer { top: 0; padding-top: 54px; }
   .chapter-sidebar { top: 0; padding-top: 54px; width: min(88vw, 340px); }
   .keyboard-help { display: none; }
   .pages { padding: 22px 12px 108px; gap: 16px; }

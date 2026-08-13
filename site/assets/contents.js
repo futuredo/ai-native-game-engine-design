@@ -1,5 +1,25 @@
 import { BOOK } from "./book-data.js";
 
+try {
+  const prefs = JSON.parse(localStorage.getItem("ai-native-reader") || "{}");
+  const lastPage = Number(prefs.lastPage);
+  if (lastPage > 1 && lastPage <= BOOK.pages) {
+    const href = `reader.html?page=${lastPage}`;
+    const start = document.querySelector("#start-reading");
+    const nav = document.querySelector("#nav-reading");
+    if (start) {
+      start.href = href;
+      start.textContent = `继续阅读 · 第 ${lastPage} 页`;
+    }
+    if (nav) {
+      nav.href = href;
+      nav.textContent = "继续阅读";
+    }
+  }
+} catch {
+  /* ignore broken local progress */
+}
+
 const list = document.querySelector("#contents-list");
 
 const link = (item, className = "") => {

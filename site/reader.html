@@ -10,9 +10,11 @@
     <link rel="stylesheet" href="assets/vendor/pdf_viewer.css" />
     <link rel="stylesheet" href="assets/styles.css" />
   </head>
-  <body class="reader-page" data-theme="paper" data-view="page">
+  <body class="reader-page" data-theme="paper" data-view="page" data-turn="cover">
     <div class="desk" aria-hidden="true"></div>
-    <div class="quiet-progress" aria-hidden="true"><span id="quiet-progress-bar"></span></div>
+    <div class="quiet-progress" id="quiet-progress" role="slider" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
+      <span id="quiet-progress-bar"></span>
+    </div>
 
     <header class="reader-chrome reader-header">
       <button class="icon-button menu-button" id="menu-button" type="button" aria-label="打开目录" aria-expanded="false">
@@ -24,10 +26,21 @@
         <a href="index.html#contents">目录</a>
         <button id="next-chapter" type="button">下一章 <span aria-hidden="true">→</span></button>
       </nav>
-      <a class="download-link" href="book.pdf" download aria-label="下载 PDF">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14" /></svg>
-        <span>下载 PDF</span>
-      </a>
+      <div class="header-actions">
+        <button class="icon-button" id="bookmark-button" type="button" aria-label="添加书签" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v16l-6-3.4L6 21V5a1 1 0 0 1 1-1z" /></svg>
+        </button>
+        <button class="icon-button" id="music-toggle" type="button" aria-label="背景音乐" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l12-2v12" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></svg>
+        </button>
+        <button class="icon-button" id="settings-button" type="button" aria-label="阅读设置" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.6 1.1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>
+        </button>
+        <a class="download-link" href="book.pdf" download aria-label="下载 PDF">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14" /></svg>
+          <span>下载 PDF</span>
+        </a>
+      </div>
     </header>
 
     <aside class="reader-chrome chapter-sidebar" id="chapter-sidebar" aria-label="书籍目录">
@@ -37,22 +50,29 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
       </div>
-      <div class="sidebar-scroll" id="sidebar-outline"></div>
+      <div class="sidebar-tabs" role="tablist">
+        <button type="button" class="sidebar-tab active" data-sidebar-tab="outline" role="tab" aria-selected="true">章节</button>
+        <button type="button" class="sidebar-tab" data-sidebar-tab="bookmarks" role="tab" aria-selected="false">书签</button>
+      </div>
+      <div class="sidebar-scroll" id="sidebar-outline" data-sidebar-panel="outline"></div>
+      <div class="sidebar-scroll bookmarks-panel" id="bookmark-list" data-sidebar-panel="bookmarks" hidden></div>
       <div class="sidebar-prefs">
         <div class="pref-row" role="group" aria-label="阅读方式">
           <button type="button" data-view="page">翻页</button>
           <button type="button" data-view="scroll">连续</button>
         </div>
-        <div class="pref-row" role="group" aria-label="阅读主题">
-          <button type="button" data-theme="paper">纸白</button>
-          <button type="button" data-theme="parchment">羊皮纸</button>
-          <button type="button" data-theme="night">夜间</button>
+        <div class="pref-row theme-swatches" role="group" aria-label="阅读主题">
+          <button type="button" data-theme="paper" title="纸白">纸白</button>
+          <button type="button" data-theme="parchment" title="羊皮纸">羊皮</button>
+          <button type="button" data-theme="sage" title="护眼">护眼</button>
+          <button type="button" data-theme="night" title="夜间">夜间</button>
+          <button type="button" data-theme="ink" title="墨水屏">墨水</button>
         </div>
       </div>
       <div class="keyboard-help">
         <strong>键盘快捷键</strong>
         <span>← → 翻页　[ ] 章节　空格 下一页</span>
-        <span>T 主题　F 全屏　点击中间显示工具</span>
+        <span>B 书签　M 音乐　S 设置　T 主题　F 全屏</span>
       </div>
     </aside>
 
@@ -76,50 +96,115 @@
       <div class="pages" id="pages" hidden></div>
     </main>
 
-    <aside class="reader-chrome reader-tools" aria-label="阅读工具">
-      <div class="page-status">
-        <strong id="page-label">第 1 / 156 页</strong>
-        <div class="progress-track" id="progress-track" role="slider" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
-          <span id="progress-bar"></span>
-        </div>
-        <span id="progress-label">1%</span>
-      </div>
-      <section class="tool-section">
-        <h2>阅读方式</h2>
-        <button class="tool-row active" id="view-page" type="button" data-view="page">翻页阅读</button>
-        <button class="tool-row" id="view-scroll" type="button" data-view="scroll">连续滚动</button>
-      </section>
-      <section class="tool-section">
-        <h2>主题</h2>
-        <button class="tool-row active" type="button" data-theme="paper">纸白</button>
-        <button class="tool-row" type="button" data-theme="parchment">羊皮纸</button>
-        <button class="tool-row" type="button" data-theme="night">夜间</button>
-      </section>
-      <section class="tool-section">
-        <h2>显示</h2>
-        <button class="tool-row active" id="fit-page" type="button">适合整页</button>
-        <button class="tool-row" id="fit-width" type="button">适合宽度</button>
-        <button class="tool-row" id="actual-size" type="button">100% 大小</button>
-      </section>
-      <section class="tool-section">
-        <h2>缩放</h2>
-        <div class="zoom-controls">
-          <button id="zoom-out" type="button" aria-label="缩小">−</button>
-          <output id="zoom-label">100%</output>
-          <button id="zoom-in" type="button" aria-label="放大">＋</button>
-        </div>
-      </section>
-      <section class="tool-section">
-        <h2>工具</h2>
-        <button class="tool-row" id="fullscreen" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /></svg>
-          全屏阅读
+    <aside class="reader-chrome settings-drawer" id="settings-drawer" aria-label="阅读设置" hidden>
+      <div class="sidebar-heading">
+        <h1>阅读设置</h1>
+        <button class="icon-button" id="close-settings" type="button" aria-label="关闭设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
         </button>
-        <a class="tool-row" id="open-pdf" href="book.pdf" target="_blank" rel="noopener">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M18 13v7H4V6h7" /></svg>
-          浏览器打开
-        </a>
-      </section>
+      </div>
+      <div class="settings-scroll">
+        <div class="page-status">
+          <strong id="page-label">第 1 / 156 页</strong>
+          <div class="progress-track" id="progress-track" role="slider" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
+            <span id="progress-bar"></span>
+          </div>
+          <span id="progress-label">1%</span>
+          <small id="remain-label">约 4 小时</small>
+        </div>
+
+        <section class="tool-section">
+          <h2>阅读氛围</h2>
+          <div class="theme-grid">
+            <button type="button" class="theme-chip active" data-theme="paper">纸白</button>
+            <button type="button" class="theme-chip" data-theme="parchment">羊皮纸</button>
+            <button type="button" class="theme-chip" data-theme="sage">护眼</button>
+            <button type="button" class="theme-chip" data-theme="night">夜间</button>
+            <button type="button" class="theme-chip" data-theme="ink">墨水屏</button>
+          </div>
+        </section>
+
+        <section class="tool-section">
+          <h2>页面亮度</h2>
+          <label class="slider-row">
+            <span>暗</span>
+            <input id="brightness" type="range" min="70" max="120" value="100" />
+            <span>亮</span>
+          </label>
+          <h2>纸张暖度</h2>
+          <label class="slider-row">
+            <span>冷</span>
+            <input id="warmth" type="range" min="0" max="45" value="0" />
+            <span>暖</span>
+          </label>
+        </section>
+
+        <section class="tool-section">
+          <h2>阅读方式</h2>
+          <button class="tool-row active" id="view-page" type="button" data-view="page">翻页阅读</button>
+          <button class="tool-row" id="view-scroll" type="button" data-view="scroll">连续滚动</button>
+        </section>
+
+        <section class="tool-section">
+          <h2>翻页动画</h2>
+          <div class="pref-row">
+            <button type="button" data-turn="cover">覆盖</button>
+            <button type="button" data-turn="fade">淡入</button>
+            <button type="button" data-turn="none">无</button>
+          </div>
+        </section>
+
+        <section class="tool-section">
+          <h2>显示</h2>
+          <button class="tool-row active" id="fit-page" type="button">适合整页</button>
+          <button class="tool-row" id="fit-width" type="button">适合宽度</button>
+          <button class="tool-row" id="actual-size" type="button">100% 大小</button>
+          <div class="zoom-controls">
+            <button id="zoom-out" type="button" aria-label="缩小">−</button>
+            <output id="zoom-label">100%</output>
+            <button id="zoom-in" type="button" aria-label="放大">＋</button>
+          </div>
+        </section>
+
+        <section class="tool-section">
+          <h2>阅读辅助</h2>
+          <button class="tool-row" id="focus-mode" type="button" aria-pressed="false">专注模式</button>
+          <button class="tool-row" id="wake-lock" type="button" aria-pressed="false">屏幕常亮</button>
+          <button class="tool-row" id="fullscreen" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" /></svg>
+            全屏阅读
+          </button>
+          <a class="tool-row" id="open-pdf" href="book.pdf" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M18 13v7H4V6h7" /></svg>
+            浏览器打开
+          </a>
+        </section>
+      </div>
+    </aside>
+
+    <aside class="music-widget" id="music-widget" hidden>
+      <div class="music-head">
+        <strong>背景音乐</strong>
+        <button class="icon-button" id="close-music" type="button" aria-label="收起音乐">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        </button>
+      </div>
+      <p class="music-copy">粘贴网易云歌单链接，边读边听。播放由网易云官方外链提供。</p>
+      <form class="music-import" id="music-form">
+        <input id="playlist-input" type="url" inputmode="url" autocomplete="off" placeholder="歌单链接或 ID，例如 music.163.com/playlist?id=…" />
+        <button type="submit">导入</button>
+      </form>
+      <div class="music-presets" id="music-presets"></div>
+      <div class="music-player" id="music-player"></div>
+      <button class="tool-row" id="toggle-playlist" type="button" hidden>展开歌单列表</button>
+      <div class="music-timer" role="group" aria-label="播放定时">
+        <span>定时停止</span>
+        <button type="button" data-sleep="0">关</button>
+        <button type="button" data-sleep="15">15 分</button>
+        <button type="button" data-sleep="30">30 分</button>
+        <button type="button" data-sleep="60">60 分</button>
+      </div>
+      <small id="sleep-label"></small>
     </aside>
 
     <footer class="reader-chrome reader-dock" id="reader-dock">
