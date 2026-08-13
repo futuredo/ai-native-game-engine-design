@@ -1077,7 +1077,8 @@ button:focus-visible {
   text-align: center;
 }
 .dock-copy strong { color: var(--chrome-text); font-size: 13px; }
-.dock-copy em {
+.dock-copy em,
+.dock-copy small {
   max-width: 100%;
   overflow: hidden;
   color: var(--muted-chrome);
@@ -1204,6 +1205,74 @@ button:focus-visible {
 .music-timer button { height: 30px; padding: 0 10px; font-size: 12px; }
 .music-widget small { display: block; margin-top: 8px; color: var(--muted-chrome); font-size: 11px; min-height: 16px; }
 
+.radio-dock {
+  position: fixed;
+  z-index: 46;
+  right: 18px;
+  bottom: 18px;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+.reader-page:not(.chrome-hidden) .radio-dock { bottom: 78px; }
+.radio-shuffle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 16px 0 14px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 999px;
+  color: var(--chrome-text);
+  background: var(--chrome);
+  box-shadow: 0 12px 28px rgba(20, 14, 8, 0.16);
+  backdrop-filter: blur(16px);
+  font-size: 13px;
+  font-weight: 760;
+  cursor: pointer;
+}
+.radio-shuffle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.8; }
+.radio-shuffle:hover { background: var(--chrome-strong); color: var(--blue-strong); }
+.radio-card {
+  width: min(330px, calc(100vw - 36px));
+  padding: 10px 10px 8px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 14px;
+  background: var(--chrome-strong);
+  box-shadow: 0 16px 40px rgba(20, 14, 8, 0.16);
+  backdrop-filter: blur(18px);
+}
+.radio-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.radio-meta strong { min-width: 0; overflow: hidden; color: var(--chrome-text); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.radio-meta button {
+  flex: 0 0 auto;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--blue-strong);
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.radio-player { overflow: hidden; border-radius: 8px; background: #f5f5f5; }
+.radio-player iframe { display: block; width: 100%; height: 86px; border: 0; }
+.soft-toast {
+  position: fixed;
+  z-index: 110;
+  right: 20px;
+  bottom: 88px;
+  max-width: 280px;
+  padding: 10px 14px;
+  border: 1px solid var(--chrome-border);
+  border-radius: 10px;
+  color: var(--chrome-text);
+  background: var(--chrome-strong);
+  box-shadow: 0 10px 28px rgba(20, 14, 8, 0.14);
+  font-size: 13px;
+}
+
 .reader-page.focus-mode .desk { filter: brightness(0.82) saturate(0.92); }
 .quiet-progress { cursor: pointer; pointer-events: auto; }
 .reader-page.chrome-hidden .reader-dock {
@@ -1253,6 +1322,10 @@ button:focus-visible {
   .download-link { padding: 0 10px; }
   .download-link span { display: none; }
   .music-widget { left: 12px; right: 12px; width: auto; }
+  .radio-dock { right: 12px; bottom: 12px; }
+  .radio-shuffle span { display: none; }
+  .radio-shuffle { width: 46px; padding: 0; justify-content: center; }
+  .soft-toast { right: 12px; bottom: 68px; }
   .settings-drawer { top: 0; padding-top: 54px; }
   .chapter-sidebar { top: 0; padding-top: 54px; width: min(88vw, 340px); }
   .keyboard-help { display: none; }

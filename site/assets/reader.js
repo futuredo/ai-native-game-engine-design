@@ -19,6 +19,10 @@ const MUSIC_PRESETS = [
   { id: "19723756", title: "飙升榜" },
   { id: "3779629", title: "新歌榜" },
   { id: "2884035", title: "原创榜" },
+  { id: "1978921795", title: "电音榜" },
+  { id: "5059661515", title: "民谣榜" },
+  { id: "991319590", title: "说唱榜" },
+  { id: "71385702", title: "古典榜" },
 ];
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -58,6 +62,10 @@ const state = {
   wakeLockOn: Boolean(prefs.wakeLockOn),
   wakeLock: null,
   sleepUntil: 0,
+  autoNight: Boolean(prefs.autoNight),
+  musicAuto: false,
+  playlistHistory: Array.isArray(prefs.playlistHistory) ? prefs.playlistHistory : [],
+  sessionStarted: Date.now(),
 };
 
 const els = {
@@ -125,6 +133,14 @@ const els = {
   musicPlayer: document.querySelector("#music-player"),
   togglePlaylist: document.querySelector("#toggle-playlist"),
   sleepLabel: document.querySelector("#sleep-label"),
+  radioShuffle: document.querySelector("#radio-shuffle"),
+  radioAgain: document.querySelector("#radio-again"),
+  radioCard: document.querySelector("#radio-card"),
+  radioPlayer: document.querySelector("#radio-player"),
+  radioTitle: document.querySelector("#radio-title"),
+  sessionLabel: document.querySelector("#session-label"),
+  autoNight: document.querySelector("#auto-night"),
+  softToast: document.querySelector("#soft-toast"),
 };
 
 let pageObserver;
@@ -158,7 +174,9 @@ function savePrefs() {
     playlistId: state.playlistId,
     playlistTitle: state.playlistTitle,
     playlistList: state.playlistList,
+    playlistHistory: state.playlistHistory,
     wakeLockOn: state.wakeLockOn,
+    autoNight: state.autoNight,
   }));
 }
 
@@ -1179,24 +1197,50 @@ function renderMusicPresets() {
   });
 }
 
-function renderMusicPlayer() {
-  els.musicPlayer.replaceChildren();
-  els.togglePlaylist.hidden = !state.playlistId;
+function rememberPlaylist(id, title) {
+  state.playlistHistory = [
+    { id, title },
+    ...state.playlistHistory.filter((item) => item.id !== id),
+  ].slice(0, 8);
+}
+
+function shufflePool() {
+  const extras = state.playlistHistory.filter((item) => !MUSIC_PRESETS.some((preset) => preset.id === item.id));
+  return [...MUSIC_PRESETS, ...extras];
+}
+
+function mountPlayer(container, { auto = false, list = false } = {}) {
+  container.replaceChildren();
   if (!state.playlistId) return;
-  const height = state.playlistList ? 430 : 66;
+  const height = list ? 430 : 66;
   const frame = document.createElement("iframe");
   frame.title = "网易云音乐播放器";
   frame.allow = "autoplay; encrypted-media";
   frame.referrerPolicy = "no-referrer-when-downgrade";
-  frame.src = `https://music.163.com/outchain/player?type=0&id=${encodeURIComponent(state.playlistId)}&auto=0&height=${height}`;
+  frame.src = `https://music.163.com/outchain/player?type=0&id=${encodeURIComponent(state.playlistId)}&auto=${auto ? 1 : 0}&height=${height}`;
+  container.append(frame);
+}
+
+function renderMusicPlayer() {
+  if (!state.playlistId) {
+    els.musicPlayer.replaceChildren();
+    els.togglePlaylist.hidden = true;
+    return;
+  }
   els.musicPlayer.classList.toggle("is-list", state.playlistList);
-  els.musicPlayer.append(frame);
+  mountPlayer(els.musicPlayer, { auto: state.musicAuto, list: state.playlistList });
   els.togglePlaylist.textContent = state.playlistList ? "收起歌单列表" : "展开歌单列表";
   els.togglePlaylist.hidden = false;
   renderMusicPresets();
 }
 
-function loadPlaylist(id, title = "") {
+function updateRadioCard() {
+  if (!els.radioTitle) return;
+  els.radioTitle.textContent = state.playlistId ? `正在播放 · ${state.playlistTitle || playlistName(state.playlistId)}` : "准备随机播放";
+  if (state.playlistId) els.radioCard.hidden = false;
+}
+
+function loadPlaylist(id, title = "", { auto = false, radio = false } = {}) {
   const playlistId = parsePlaylistId(id);
   if (!playlistId) {
     showError("请粘贴网易云歌单链接，或直接输入歌单数字 ID。");
@@ -1204,9 +1248,28 @@ function loadPlaylist(id, title = "") {
   }
   state.playlistId = playlistId;
   state.playlistTitle = title || playlistName(playlistId);
-  els.playlistInput.value = `https://music.163.com/playlist?id=${playlistId}`;
+  state.musicAuto = auto;
+  rememberPlaylist(playlistId, state.playlistTitle);
+  if (els.playlistInput) els.playlistInput.value = `https://music.163.com/playlist?id=${playlistId}`;
   savePrefs();
-  renderMusicPlayer();
+  if (radio && els.radioPlayer) {
+    mountPlayer(els.radioPlayer, { auto: true });
+    updateRadioCard();
+    if (state.musicOpen) renderMusicPlayer();
+  } else {
+    renderMusicPlayer();
+    updateRadioCard();
+  }
+}
+
+function playRandom() {
+  const pool = shufflePool();
+  if (!pool.length) return;
+  const current = state.playlistId;
+  const choices = pool.length > 1 ? pool.filter((item) => item.id !== current) : pool;
+  const pick = choices[Math.floor(Math.random() * choices.length)];
+  loadPlaylist(pick.id, pick.title, { auto: true, radio: true });
+  showToast(`随机播放：${pick.title}`);
 }
 
 function openMusic() {
@@ -1298,6 +1361,38 @@ function openSidebar() {
 function toggleSidebar() {
   if (state.sidebarOpen) closeSidebar();
   else openSidebar();
+}
+
+function showToast(message) {
+  if (!els.softToast) return;
+  els.softToast.textContent = message;
+  els.softToast.hidden = false;
+  clearTimeout(showToast.timer);
+  showToast.timer = setTimeout(() => { els.softToast.hidden = true; }, 2600);
+}
+
+function updateSessionLabel() {
+  if (!els.sessionLabel) return;
+  const minutes = Math.max(0, Math.floor((Date.now() - state.sessionStarted) / 60000));
+  els.sessionLabel.textContent = minutes ? `本次已读 ${minutes} 分钟` : "刚刚开始读";
+}
+
+function isNightHour(date = new Date()) {
+  const hour = date.getHours();
+  return hour >= 21 || hour < 6;
+}
+
+function applyAutoNight() {
+  if (!state.autoNight || !isNightHour()) return;
+  setTheme("night");
+}
+
+function setAutoNight(on) {
+  state.autoNight = on;
+  els.autoNight?.classList.toggle("active", on);
+  els.autoNight?.setAttribute("aria-pressed", String(on));
+  savePrefs();
+  if (on) applyAutoNight();
 }
 
 function showError(message) {
@@ -1525,9 +1620,12 @@ function bindControls() {
   });
   els.focusMode.addEventListener("click", () => setFocusMode(!state.focus));
   els.wakeLockButton.addEventListener("click", () => setWakeLock(!state.wakeLockOn));
+  els.autoNight.addEventListener("click", () => setAutoNight(!state.autoNight));
   els.musicToggle.addEventListener("click", toggleMusic);
+  els.radioShuffle.addEventListener("click", playRandom);
+  els.radioAgain.addEventListener("click", playRandom);
   document.addEventListener("pointerdown", (event) => {
-    if (state.musicOpen && !event.target.closest("#music-widget, #music-toggle")) closeMusic();
+    if (state.musicOpen && !event.target.closest("#music-widget, #music-toggle, #radio-dock")) closeMusic();
   });
   els.closeMusic.addEventListener("click", closeMusic);
   els.musicForm.addEventListener("submit", (event) => {
@@ -1595,6 +1693,7 @@ function bindControls() {
     if (key.toLowerCase() === "t") cycleTheme();
     if (key.toLowerCase() === "b") toggleBookmark();
     if (key.toLowerCase() === "m") toggleMusic();
+    if (key.toLowerCase() === "r") playRandom();
     if (key.toLowerCase() === "s") toggleSettings();
     if (key.toLowerCase() === "f") els.fullscreen.click();
     if (key === "Escape") {
@@ -1625,6 +1724,13 @@ async function init() {
   updateBookmarkButton();
   renderMusicPresets();
   if (state.playlistId) els.playlistInput.value = `https://music.163.com/playlist?id=${state.playlistId}`;
+  els.autoNight.classList.toggle("active", state.autoNight);
+  els.autoNight.setAttribute("aria-pressed", String(state.autoNight));
+  if (state.autoNight) applyAutoNight();
+  updateSessionLabel();
+  updateRadioCard();
+  setInterval(updateSessionLabel, 30000);
+  setInterval(applyAutoNight, 5 * 60 * 1000);
   if (state.wakeLockOn) {
     els.wakeLockButton.classList.add("active");
     els.wakeLockButton.setAttribute("aria-pressed", "true");
