@@ -134,6 +134,7 @@ const els = {
   togglePlaylist: document.querySelector("#toggle-playlist"),
   sleepLabel: document.querySelector("#sleep-label"),
   radioShuffle: document.querySelector("#radio-shuffle"),
+  headerRadio: document.querySelector("#header-radio"),
   radioAgain: document.querySelector("#radio-again"),
   radioCard: document.querySelector("#radio-card"),
   radioPlayer: document.querySelector("#radio-player"),
@@ -1624,6 +1625,7 @@ function bindControls() {
   els.musicToggle.addEventListener("click", toggleMusic);
   els.radioShuffle.addEventListener("click", playRandom);
   els.radioAgain.addEventListener("click", playRandom);
+  els.headerRadio?.addEventListener("click", playRandom);
   document.addEventListener("pointerdown", (event) => {
     if (state.musicOpen && !event.target.closest("#music-widget, #music-toggle, #radio-dock")) closeMusic();
   });
