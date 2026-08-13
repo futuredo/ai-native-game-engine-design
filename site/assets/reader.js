@@ -1,5 +1,6 @@
 import * as pdfjsLib from "./vendor/pdf.min.mjs";
 import { BOOK, ALL_SECTIONS } from "./book-data.js";
+import { createPageCurl } from "./page-curl.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
 
@@ -93,6 +94,7 @@ const els = {
   flipSheet: document.querySelector("#flip-sheet"),
   flipInner: document.querySelector("#flip-inner"),
   flipFront: document.querySelector("#flip-front"),
+  curlLayer: document.querySelector("#curl-layer"),
   hint: document.querySelector("#read-hint"),
   live: document.querySelector("#page-live"),
   themeMeta: document.querySelector('meta[name="theme-color"]'),
@@ -472,7 +474,11 @@ const flip = {
   dragging: false,
   prepared: false,
   pendingFinish: null,
+  usingCurl: false,
+  corner: "br",
 };
+
+let curlEngine = null;
 
 function waitMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -487,16 +493,64 @@ function flipTransform(angle) {
 
 function setFlipAngle(angle) {
   flip.angle = angle;
-  els.flipInner.style.transform = flipTransform(angle);
+  if (els.flipInner) els.flipInner.style.transform = flipTransform(angle);
   els.bookStage.style.setProperty("--flip-progress", String(Math.abs(angle) / 180));
 }
 
-async function prepareFlip(direction) {
+function pagePointFromEvent(event) {
+  const rect = els.bookStage.getBoundingClientRect();
+  return {
+    x: event.clientX - rect.left,
+    y: event.clientY - rect.top,
+    width: rect.width,
+    height: rect.height,
+  };
+}
+
+function cornerFromPoint(x, y, width, height, direction) {
+  if (direction > 0) return y < height * 0.42 ? "tr" : "br";
+  return y < height * 0.42 ? "tl" : "bl";
+}
+
+function ensureCurl() {
+  if (curlEngine || !els.curlLayer) return curlEngine;
+  curlEngine = createPageCurl(els.curlLayer);
+  return curlEngine;
+}
+
+function syncCurlSize() {
+  if (!curlEngine) return;
+  curlEngine.resize(els.bookStage.clientWidth, els.bookStage.clientHeight);
+}
+
+async function prepareFlip(direction, pointer) {
   const target = clampPage(state.currentPage + direction);
   if (target === state.currentPage) return false;
   await renderInto(els.back, target);
   els.back.hidden = false;
   els.back.className = "leaf under pdf-page";
+  flip.direction = direction;
+  flip.usingCurl = Boolean(ensureCurl());
+  const rect = els.bookStage.getBoundingClientRect();
+  flip.corner = pointer
+    ? cornerFromPoint(pointer.x, pointer.y, rect.width, rect.height, direction)
+    : (direction > 0 ? "br" : "bl");
+
+  if (flip.usingCurl) {
+    els.curlLayer.hidden = false;
+    els.bookStage.classList.add("is-curling", direction > 0 ? "flip-next" : "flip-prev");
+    syncCurlSize();
+    const frontCanvas = els.front.querySelector("canvas");
+    if (!frontCanvas) return false;
+    curlEngine.setCorner(flip.corner, direction);
+    curlEngine.setTextures(frontCanvas);
+    const start = pointer || curlEngine.startPoint();
+    curlEngine.setTouch(start.x, start.y);
+    curlEngine.render();
+    flip.prepared = true;
+    return true;
+  }
+
   els.flipFront.replaceChildren(...els.front.childNodes);
   els.front.hidden = true;
   els.flipSheet.hidden = false;
@@ -505,7 +559,6 @@ async function prepareFlip(direction) {
   els.bookStage.classList.add("is-flipping", direction > 0 ? "flip-next" : "flip-prev");
   setFlipAngle(0);
   flip.prepared = true;
-  flip.direction = direction;
   return true;
 }
 
@@ -514,21 +567,45 @@ function teardownFlip() {
   els.front.className = "leaf front pdf-page";
   els.back.hidden = true;
   els.back.className = "leaf back pdf-page";
-  els.flipSheet.hidden = true;
-  els.flipFront.replaceChildren();
-  els.flipInner.getAnimations().forEach((animation) => animation.cancel());
-  els.flipInner.style.transition = "none";
-  els.flipInner.style.transform = "";
-  els.bookStage.classList.remove("is-flipping", "flip-next", "flip-prev", "is-dragging", "preview-next", "preview-prev");
+  if (els.flipSheet) els.flipSheet.hidden = true;
+  if (els.curlLayer) els.curlLayer.hidden = true;
+  if (els.flipFront) els.flipFront.replaceChildren();
+  els.flipInner?.getAnimations().forEach((animation) => animation.cancel());
+  if (els.flipInner) {
+    els.flipInner.style.transition = "none";
+    els.flipInner.style.transform = "";
+  }
+  els.bookStage.classList.remove("is-flipping", "is-curling", "flip-next", "flip-prev", "is-dragging", "preview-next", "preview-prev");
   els.bookStage.style.removeProperty("--flip-progress");
   flip.prepared = false;
   flip.dragging = false;
   flip.pendingFinish = null;
+  flip.usingCurl = false;
   flip.angle = 0;
+}
+
+function commitTurnedPage(pushHistory) {
+  els.front.replaceChildren(...els.back.childNodes);
+  els.front.dataset.page = els.back.dataset.page;
+  els.front.dataset.rendered = els.back.dataset.rendered;
+  els.front.setAttribute("aria-label", els.back.getAttribute("aria-label") || "");
+  els.back.replaceChildren();
+  delete els.back.dataset.rendered;
+  commitPage(Number(els.front.dataset.page), pushHistory);
+  prefetchAround(state.currentPage);
 }
 
 async function finishFlip(complete, pushHistory = false) {
   if (!flip.prepared) return;
+  if (flip.usingCurl && curlEngine) {
+    const dest = complete ? curlEngine.finishPoint() : curlEngine.originPoint();
+    const duration = complete ? 980 : 520;
+    await curlEngine.animateTo(dest.x, dest.y, duration);
+    if (complete) commitTurnedPage(pushHistory);
+    teardownFlip();
+    return;
+  }
+
   const start = flip.angle;
   const end = complete ? (flip.direction > 0 ? -180 : 180) : 0;
   const duration = Math.max(360, 260 + Math.abs(end - start) * 4.4);
@@ -549,37 +626,18 @@ async function finishFlip(complete, pushHistory = false) {
     })),
     { duration, easing: "cubic-bezier(0.37, 0.0, 0.22, 1)", fill: "forwards" },
   );
-  const started = performance.now();
-  const tick = (now) => {
-    const progress = Math.min(1, (now - started) / duration);
-    const angle = start + (end - start) * progress;
-    flip.angle = angle;
-    els.bookStage.style.setProperty("--flip-progress", String(Math.abs(angle) / 180));
-    if (progress < 1 && flip.prepared) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
   await animation.finished.catch(() => {});
   animation.commitStyles?.();
   animation.cancel();
   setFlipAngle(end);
-  if (complete) {
-    els.front.replaceChildren(...els.back.childNodes);
-    els.front.dataset.page = els.back.dataset.page;
-    els.front.dataset.rendered = els.back.dataset.rendered;
-    els.front.setAttribute("aria-label", els.back.getAttribute("aria-label") || "");
-    els.back.replaceChildren();
-    delete els.back.dataset.rendered;
-    commitPage(Number(els.front.dataset.page), pushHistory);
-    prefetchAround(state.currentPage);
-  } else {
-    els.front.replaceChildren(...els.flipFront.childNodes);
-  }
+  if (complete) commitTurnedPage(pushHistory);
+  else els.front.replaceChildren(...els.flipFront.childNodes);
   teardownFlip();
 }
 
-async function flipToPage(target, pushHistory) {
+async function flipToPage(target, pushHistory, pointer) {
   const direction = Math.sign(target - state.currentPage);
-  const ready = await prepareFlip(direction);
+  const ready = await prepareFlip(direction, pointer);
   if (!ready) {
     nudge(direction || 1);
     return;
@@ -604,16 +662,17 @@ async function showPageImmediate(page) {
   prefetchAround(page);
 }
 
-async function turnBy(delta, pushHistory = false) {
+async function turnBy(delta, pushHistory = false, pointer) {
   const target = clampPage(state.currentPage + delta);
   if (target === state.currentPage) {
     if (state.viewMode === "page") nudge(delta || 1);
     return;
   }
-  await goToPage(target, { pushHistory, animate: Math.abs(delta) === 1 });
+  await goToPage(target, { pushHistory, animate: Math.abs(delta) === 1, pointer });
 }
 
-async function goToPage(page, { pushHistory = false, animate = true } = {}) {
+async function goToPage(page, options = {}) {
+  const { pushHistory = false, animate = true } = options;
   const target = clampPage(page);
   if (!state.pdf) {
     state.currentPage = target;
@@ -647,7 +706,7 @@ async function goToPage(page, { pushHistory = false, animate = true } = {}) {
   state.turning = true;
   try {
     if (state.turnStyle === "book") {
-      await flipToPage(target, pushHistory);
+      await flipToPage(target, pushHistory, options.pointer);
       return;
     }
     await renderInto(els.back, target);
@@ -1063,12 +1122,12 @@ function consumeIgnoredClick() {
   return true;
 }
 
-function handleStageTap(clientX) {
+function handleStageTap(event) {
   if (state.viewMode !== "page") return;
-  const rect = els.bookStage.getBoundingClientRect();
-  const ratio = (clientX - rect.left) / Math.max(1, rect.width);
-  if (ratio < 0.28) turnBy(-1);
-  else if (ratio > 0.72) turnBy(1);
+  const pointer = pagePointFromEvent(event);
+  const ratio = pointer.x / Math.max(1, pointer.width);
+  if (ratio < 0.28) turnBy(-1, false, pointer);
+  else if (ratio > 0.72) turnBy(1, false, pointer);
   else toggleChrome();
 }
 
@@ -1085,7 +1144,8 @@ function bindGestures() {
       flip.dragging = true;
       state.turning = true;
       const direction = dx < 0 ? 1 : -1;
-      prepareFlip(direction).then((ready) => {
+      const pointer = pagePointFromEvent(event);
+      prepareFlip(direction, pointer).then((ready) => {
         if (!ready) {
           flip.dragging = false;
           flip.pendingFinish = null;
@@ -1102,9 +1162,15 @@ function bindGestures() {
       });
     }
     if (flip.dragging && flip.prepared) {
-      const width = Math.max(1, els.bookStage.clientWidth);
-      const raw = flip.direction > 0 ? (gesture.x - event.clientX) / width : (event.clientX - gesture.x) / width;
-      setFlipAngle((flip.direction > 0 ? -180 : 180) * Math.min(1, Math.max(0, raw * 1.15)));
+      if (flip.usingCurl && curlEngine) {
+        const point = pagePointFromEvent(event);
+        curlEngine.setTouch(point.x, point.y);
+        curlEngine.render();
+      } else {
+        const width = Math.max(1, els.bookStage.clientWidth);
+        const raw = flip.direction > 0 ? (gesture.x - event.clientX) / width : (event.clientX - gesture.x) / width;
+        setFlipAngle((flip.direction > 0 ? -180 : 180) * Math.min(1, Math.max(0, raw * 1.15)));
+      }
     }
   });
   els.bookRoom.addEventListener("pointerup", (event) => {
@@ -1117,9 +1183,9 @@ function bindGestures() {
     if (flip.dragging) {
       ignoreClick = true;
       const width = Math.max(1, els.bookStage.clientWidth);
-      const progress = Math.abs(dx) / width;
+      const progress = flip.usingCurl && curlEngine ? curlEngine.progress() : Math.abs(dx) / width;
       const velocity = dx / Math.max(1, dt);
-      const complete = progress > 0.18 || (flip.direction > 0 ? velocity < -0.35 : velocity > 0.35);
+      const complete = progress > 0.32 || (flip.direction > 0 ? velocity < -0.35 : velocity > 0.35);
       if (flip.prepared) finishFlip(complete).finally(() => { state.turning = false; });
       else flip.pendingFinish = complete;
       return;
@@ -1155,7 +1221,7 @@ function bindGestures() {
       return;
     }
     if (window.getSelection()?.toString()) return;
-    handleStageTap(event.clientX);
+    handleStageTap(event);
   });
 
   els.stage.addEventListener("wheel", (event) => {
@@ -1272,6 +1338,7 @@ function bindControls() {
       if (state.fitMode === "page" || state.fitMode === "width") {
         setScale(measureScale(), state.fitMode);
       }
+      syncCurlSize();
     }, 180);
   });
 
@@ -1336,6 +1403,7 @@ async function init() {
     els.wakeLockButton.setAttribute("aria-pressed", "true");
     document.addEventListener("pointerdown", () => setWakeLock(true), { once: true });
   }
+  ensureCurl();
   buildOutline();
   bindControls();
   updateStatus();
