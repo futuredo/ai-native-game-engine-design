@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/vendor/pdf_viewer.css" />
     <link rel="stylesheet" href="assets/styles.css" />
   </head>
-  <body class="reader-page" data-theme="paper" data-view="page" data-turn="book">
+  <body class="reader-page" data-theme="paper" data-view="page" data-turn="none">
     <div class="desk" aria-hidden="true"></div>
     <div class="quiet-progress" id="quiet-progress" role="slider" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
       <span id="quiet-progress-bar"></span>
@@ -175,11 +175,12 @@
         <section class="tool-section">
           <h2>翻页动画</h2>
           <div class="pref-row turn-styles">
-            <button type="button" data-turn="book">仿真</button>
-            <button type="button" data-turn="cover">滑动</button>
+            <button type="button" class="active" data-turn="none">无</button>
             <button type="button" data-turn="fade">淡入</button>
-            <button type="button" data-turn="none">无</button>
+            <button type="button" data-turn="cover">滑动</button>
+            <button type="button" data-turn="book">仿真</button>
           </div>
+          <p class="setting-note">默认为无动画，读起来最快。仿真翻页更接近纸书，但会打断连续阅读。</p>
         </section>
 
         <section class="tool-section">

@@ -46,7 +46,8 @@ const state = {
   theme: initialTheme,
   brightness: clampRange(prefs.brightness ?? 100, 70, 120),
   warmth: clampRange(prefs.warmth ?? 0, 0, 45),
-  turnStyle: !prefs.turnStyle || prefs.turnStyle === "cover" ? "book" : (TURN_STYLES.includes(prefs.turnStyle) ? prefs.turnStyle : "book"),
+  turnStyle: initialTurnStyle(prefs),
+  turnChosen: Boolean(prefs.turnChosen),
   bookmarks: Array.isArray(prefs.bookmarks) ? prefs.bookmarks : [],
   playlistId: String(prefs.playlistId || ""),
   playlistTitle: prefs.playlistTitle || "",
@@ -171,6 +172,7 @@ function savePrefs() {
     brightness: state.brightness,
     warmth: state.warmth,
     turnStyle: state.turnStyle,
+    turnChosen: state.turnChosen,
     lastPage: state.currentPage,
     bookmarks: state.bookmarks,
     playlistId: state.playlistId,
@@ -180,6 +182,12 @@ function savePrefs() {
     wakeLockOn: state.wakeLockOn,
     autoNight: state.autoNight,
   }));
+}
+
+function initialTurnStyle(saved) {
+  if (saved.turnChosen && TURN_STYLES.includes(saved.turnStyle)) return saved.turnStyle;
+  if (saved.turnStyle === "fade" || saved.turnStyle === "none") return saved.turnStyle;
+  return "none";
 }
 
 function clampRange(value, min, max) {
@@ -978,8 +986,9 @@ function setTheme(theme) {
   savePrefs();
 }
 
-function setTurnStyle(style) {
-  state.turnStyle = TURN_STYLES.includes(style) ? style : "book";
+function setTurnStyle(style, chosen = false) {
+  state.turnStyle = TURN_STYLES.includes(style) ? style : "none";
+  if (chosen) state.turnChosen = true;
   document.body.dataset.turn = state.turnStyle;
   document.querySelectorAll("[data-turn]").forEach((node) => {
     if (node === document.body) return;
@@ -1643,7 +1652,7 @@ function bindControls() {
   });
   document.querySelectorAll("[data-turn]").forEach((node) => {
     if (node === document.body) return;
-    node.addEventListener("click", () => setTurnStyle(node.dataset.turn));
+    node.addEventListener("click", () => setTurnStyle(node.dataset.turn, true));
   });
   document.querySelectorAll("[data-sleep]").forEach((button) => {
     button.addEventListener("click", () => setSleep(Number(button.dataset.sleep)));
