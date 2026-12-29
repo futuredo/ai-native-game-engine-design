@@ -163,6 +163,9 @@ button:focus-visible {
 .button.primary { color: white; background: var(--blue-strong); }
 .button.secondary { color: var(--blue-strong); background: white; }
 .book-meta { margin: 24px 0 0; color: #81909a; font-size: 13px; }
+.cover-caption { margin: 16px 0 0; text-align: center; color: #667c89; font-size: 12px; line-height: 1.5; }
+.edition-direct { display: inline-block; margin-top: 12px; color: var(--blue-strong); font-size: 14px; font-weight: 700; }
+.edition-direct:hover { text-decoration: underline; }
 
 .contents-section {
   padding: 94px max(28px, calc((100vw - 1020px) / 2)) 110px;
