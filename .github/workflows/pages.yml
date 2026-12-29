@@ -30,9 +30,11 @@ jobs:
       - name: Prepare site
         shell: bash
         run: |
-          mkdir -p _site
+          mkdir -p _site/archive/v0.2
           cp -R site/. _site/
-          cp "AI原生游戏引擎设计-从调度能力边界到可审计智能体-v0.2.pdf" _site/book.pdf
+          cp "AI原生游戏引擎设计-从调度能力边界到可审计智能体-v0.3.pdf" _site/book.pdf
+          cp "AI原生游戏引擎设计-从调度能力边界到可审计智能体-v0.2.pdf" _site/archive/v0.2/book.pdf
+          cmp "AI原生游戏引擎设计-从调度能力边界到可审计智能体-v0.2.pdf" _site/archive/v0.2/book.pdf
           touch _site/.nojekyll
 
       - name: Upload site artifact

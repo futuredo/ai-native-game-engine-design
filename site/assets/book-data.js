@@ -1,11 +1,11 @@
-export const BOOK = {
+const ARCHIVE_02 = {
   title: "AI 原生游戏引擎设计",
   subtitle: "从调度、能力边界到可审计智能体",
   englishTitle: "AI Native Game Engine Design",
   author: "叁伍味",
   version: "0.2",
   pages: 156,
-  pdf: "book.pdf",
+  pdf: "archive/v0.2/book.pdf",
   prelim: [
     { title: "封面", page: 1 },
     { title: "关于 v0.2", page: 2 },
@@ -103,6 +103,37 @@ export const BOOK = {
     { title: "附录 F 公开资料与进一步阅读", page: 152 },
     { title: "版本说明", page: 156 },
   ],
+};
+
+const WINTER_PART = {
+  title: "2026 年末增补：从会操作到会验证",
+  page: 157,
+  chapters: [
+    { title: "阅读地图与修订边界", page: 158 },
+    { title: "第四十四章 游戏引擎不再只是编辑器", page: 159 },
+    { title: "第四十五章 让一个任务真正活过夜", page: 161 },
+    { title: "第四十六章 把仿真写成真正的实验", page: 163 },
+    { title: "第四十七章 AI NPC 也需要现实检查", page: 165 },
+    { title: "第四十八章 内容生产，需要共享语言", page: 167 },
+    { title: "第四十九章 接下来应该先做什么", page: 169 },
+    { title: "附录 G 一个最小的仿真实验", page: 171 },
+    { title: "附录 H 公开资料与出处", page: 173 },
+  ],
+};
+
+export const BOOK = {
+  ...ARCHIVE_02,
+  version: "0.3",
+  pages: 174,
+  pdf: "book.pdf",
+  parts: [...ARCHIVE_02.parts, WINTER_PART],
+};
+
+// The physical page numbers of v0.2 are unchanged in the current edition.
+// Explicit edition links remain stable even when the newest edition changes.
+export const EDITIONS = {
+  "0.2": ARCHIVE_02,
+  "0.3": BOOK,
 };
 
 export const ALL_SECTIONS = [
