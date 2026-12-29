@@ -477,7 +477,7 @@ export function createPageCurl(canvas) {
       return clamp((touch.x - origin.x) / width, 0, 1);
     },
     render,
-    animateTo(x, y, duration) {
+    animateTo(x, y, duration, valid = () => true) {
       const from = { ...touch };
       const to = constrain({ x, y });
       const outward = corner.startsWith("t") ? -1 : 1;
@@ -488,7 +488,7 @@ export function createPageCurl(canvas) {
       return new Promise((resolve) => {
         const started = performance.now();
         const step = (now) => {
-          if (dead) {
+          if (dead || !valid()) {
             resolve();
             return;
           }

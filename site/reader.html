@@ -7,12 +7,13 @@
     <meta name="theme-color" content="#d6cfc2" />
     <meta name="color-scheme" content="light dark" />
     <title>在线阅读 · AI 原生游戏引擎设计</title>
+    <link rel="icon" type="image/svg+xml" href="assets/reader-icon.svg" />
     <link rel="stylesheet" href="assets/vendor/pdf_viewer.css" />
     <link rel="stylesheet" href="assets/styles.css" />
   </head>
   <body class="reader-page" data-theme="paper" data-view="page" data-turn="none">
     <div class="desk" aria-hidden="true"></div>
-    <div class="quiet-progress" id="quiet-progress" role="slider" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
+    <div class="quiet-progress" id="quiet-progress" role="slider" tabindex="0" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
       <span id="quiet-progress-bar"></span>
     </div>
 
@@ -20,7 +21,7 @@
       <button class="icon-button menu-button" id="menu-button" type="button" aria-label="打开目录" aria-expanded="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
       </button>
-      <a class="reader-brand" href="index.html">AI 原生游戏引擎设计 <span>— 从调度、能力边界到可审计智能体</span></a>
+      <a class="reader-brand" href="index.html">AI 原生游戏引擎设计 <span>— 从调度、能力边界到可审计智能体</span><small id="edition-label">v0.2</small></a>
       <nav class="chapter-nav" aria-label="章节导航">
         <button id="previous-chapter" type="button"><span aria-hidden="true">←</span> 上一章</button>
         <a href="index.html#contents">目录</a>
@@ -54,10 +55,21 @@
       <div class="sidebar-tabs" role="tablist">
         <button type="button" class="sidebar-tab active" data-sidebar-tab="outline" role="tab" aria-selected="true">章节</button>
         <button type="button" class="sidebar-tab" data-sidebar-tab="bookmarks" role="tab" aria-selected="false">书签</button>
+        <button type="button" class="sidebar-tab" data-sidebar-tab="search" role="tab" aria-selected="false">全文</button>
       </div>
+      <label class="outline-filter"><span class="visually-hidden">查找章节</span><input id="outline-search" type="search" placeholder="查找章节…" autocomplete="off" /></label>
       <div class="sidebar-scroll" id="sidebar-outline" data-sidebar-panel="outline"></div>
       <div class="sidebar-scroll bookmarks-panel" id="bookmark-list" data-sidebar-panel="bookmarks" hidden></div>
+      <div class="sidebar-scroll text-search-panel" id="text-search-panel" data-sidebar-panel="search" hidden>
+        <form id="text-search-form">
+          <label for="text-search-query">全文检索</label>
+          <div class="text-search-input"><input id="text-search-query" type="search" placeholder="如 Capability、调度" autocomplete="off" required /><button type="submit">搜索</button></div>
+        </form>
+        <p id="text-search-status" class="search-status" role="status">从 PDF 的可提取文本中查找，图片中的文字可能无法检索。</p>
+        <div id="text-search-results"></div>
+      </div>
       <div class="sidebar-prefs">
+        <label class="edition-picker">阅读版本<select id="edition-select" aria-label="阅读版本"></select></label>
         <div class="pref-row" role="group" aria-label="阅读方式">
           <button type="button" data-view="page">翻页</button>
           <button type="button" data-view="scroll">连续</button>
@@ -113,6 +125,7 @@
       </div>
 
       <div class="pages" id="pages" hidden></div>
+      <div id="navigation-notice" class="navigation-notice" role="status" hidden></div>
     </main>
 
     <aside class="reader-chrome settings-drawer" id="settings-drawer" aria-label="阅读设置" hidden>
@@ -125,7 +138,7 @@
       <div class="settings-scroll">
         <div class="page-status">
           <strong id="page-label">第 1 / 156 页</strong>
-          <div class="progress-track" id="progress-track" role="slider" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
+          <div class="progress-track" id="progress-track" role="slider" tabindex="0" aria-label="阅读进度" aria-valuemin="1" aria-valuemax="156" aria-valuenow="1">
             <span id="progress-bar"></span>
           </div>
           <span id="progress-label">1%</span>
@@ -180,7 +193,7 @@
             <button type="button" data-turn="cover">滑动</button>
             <button type="button" data-turn="book">仿真</button>
           </div>
-          <p class="setting-note">默认为无动画，读起来最快。仿真翻页更接近纸书，但会打断连续阅读。</p>
+          <p class="setting-note">默认即刻翻页；淡入、滑动与仿真均可选。连续操作时优先定位到你选的页码。</p>
         </section>
 
         <section class="tool-section">
@@ -224,6 +237,7 @@
         <input id="playlist-input" type="url" inputmode="url" autocomplete="off" placeholder="歌单链接或 ID，例如 music.163.com/playlist?id=…" />
         <button type="submit">导入</button>
       </form>
+      <button class="tool-row mobile-random" id="music-random" type="button">随机听歌单</button>
       <div class="music-presets" id="music-presets"></div>
       <div class="music-player" id="music-player"></div>
       <button class="tool-row" id="toggle-playlist" type="button" hidden>展开歌单列表</button>
@@ -241,27 +255,29 @@
       <button id="mobile-previous" type="button" aria-label="上一页">上一页</button>
       <div class="dock-copy">
         <strong id="mobile-page-label">1 / 156</strong>
+        <form id="page-jump" class="page-jump"><label class="visually-hidden" for="jump-page">跳转页码</label><input id="jump-page" type="number" min="1" max="156" inputmode="numeric" value="1" required /><button type="submit">跳转</button></form>
         <em id="section-label">封面</em>
         <small id="session-label">已读 0 分钟</small>
       </div>
       <button id="mobile-next" type="button" aria-label="下一页">下一页</button>
     </footer>
 
+    <button id="exit-focus" class="exit-focus" type="button" hidden>退出专注</button>
     <div class="read-hint" id="read-hint" hidden>
       <div class="hint-col">
         <span>←</span>
         <strong>上一页</strong>
-        <small>点击左侧或向右滑</small>
+        <small>点击左侧边缘或向右滑</small>
       </div>
       <div class="hint-col">
         <span>·</span>
         <strong>沉浸阅读</strong>
-        <small>点击中间显示或隐藏工具</small>
+        <small>设置中可开启专注模式</small>
       </div>
       <div class="hint-col">
         <span>→</span>
         <strong>下一页</strong>
-        <small>点击右侧、滚轮或空格</small>
+        <small>点击右侧边缘、滚轮或空格</small>
       </div>
     </div>
 
