@@ -1525,6 +1525,35 @@ function bindGestures() {
       turnBy(dx < 0 ? 1 : -1);
     }
   });
+  // When the page fits the screen, horizontal swipes belong to the page-turn
+  // recognizer. Prevent a native horizontal fling from swallowing the next tap.
+  let touchStart = null;
+  let touchAxis = null;
+  els.bookRoom.addEventListener("touchstart", event => {
+    touchAxis = null;
+    touchStart = null;
+    if (event.touches.length !== 1 || state.viewMode !== "page") return;
+    if (event.target.closest("button, a, input, select")) return;
+    if (els.stage.scrollWidth > els.stage.clientWidth + 4) return;
+    if (window.visualViewport && window.visualViewport.scale > 1.01) return;
+    touchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }, { passive: true });
+  els.bookRoom.addEventListener("touchmove", event => {
+    if (!touchStart) return;
+    if (event.touches.length !== 1 || window.getSelection()?.toString()) {
+      touchStart = null;
+      return;
+    }
+    const dx = Math.abs(event.touches[0].clientX - touchStart.x);
+    const dy = Math.abs(event.touches[0].clientY - touchStart.y);
+    if (!touchAxis && Math.max(dx, dy) >= 8) {
+      touchAxis = dx > dy * 1.3 ? "horizontal" : "native";
+    }
+    if (touchAxis === "horizontal" && event.cancelable) event.preventDefault();
+  }, { passive: false });
+  const endTouch = () => { touchStart = null; touchAxis = null; };
+  els.bookRoom.addEventListener("touchend", endTouch, { passive: true });
+  els.bookRoom.addEventListener("touchcancel", endTouch, { passive: true });
   els.bookRoom.addEventListener("pointercancel", () => { gesture = null; });
   els.bookStage.addEventListener("click", event => {
     if (consumeIgnoredClick() || window.getSelection()?.toString()) return;
