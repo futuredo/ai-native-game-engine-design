@@ -207,8 +207,39 @@ function loadPrefs() {
   }
 }
 
+// Each tab keeps its own reading position, but bookmarks belong to the edition.
+// Merge only this tab's changes into the latest saved bookmarks.
+let persistedBookmarks = [...state.bookmarks];
+
+function syncBookmarks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (!saved || !Array.isArray(saved.bookmarks)) return;
+    const latest = saved.bookmarks;
+    const before = new Set(persistedBookmarks.map(item => item.page));
+    const current = new Set(state.bookmarks.map(item => item.page));
+    const merged = latest.filter(item => !(before.has(item.page) && !current.has(item.page)));
+    const pages = new Set(merged.map(item => item.page));
+    for (const item of state.bookmarks) {
+      if (!before.has(item.page) && !pages.has(item.page)) {
+        merged.push(item);
+        pages.add(item.page);
+      }
+    }
+    const changed = JSON.stringify(merged) !== JSON.stringify(state.bookmarks);
+    state.bookmarks = merged;
+    persistedBookmarks = [...latest];
+    if (changed) {
+      updateBookmarkButton();
+      renderBookmarks();
+    }
+  } catch { /* Keep in-memory bookmarks when storage is unavailable or invalid. */ }
+}
+
 function savePrefs() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({
+  syncBookmarks();
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
     theme: state.theme,
     viewMode: state.viewMode,
     spread: state.spread,
@@ -226,7 +257,9 @@ function savePrefs() {
     playlistHistory: state.playlistHistory,
     wakeLockOn: state.wakeLockOn,
     autoNight: state.autoNight,
-  })); } catch { /* Private browsing/storage quota must not break reading. */ }
+  }));
+    persistedBookmarks = [...state.bookmarks];
+  } catch { /* Private browsing/storage quota must not break reading. */ }
 }
 
 function initialTurnStyle(saved) {
@@ -1071,6 +1104,7 @@ function renderBookmarks() {
     remove.setAttribute("aria-label", `删除书签：第 ${item.page} 页`);
     remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>';
     remove.addEventListener("click", () => {
+      syncBookmarks();
       state.bookmarks = state.bookmarks.filter((mark) => mark.page !== item.page);
       savePrefs();
       updateBookmarkButton();
@@ -1082,6 +1116,7 @@ function renderBookmarks() {
 }
 
 function toggleBookmark() {
+  syncBookmarks();
   if (isBookmarked()) {
     state.bookmarks = state.bookmarks.filter((item) => item.page !== state.currentPage);
   } else {
@@ -1705,6 +1740,12 @@ function bindControls() {
       lastStageSize = { w: width, h: height };
       if (jumped && state.pdf) setScale(measureScale(), state.fitMode);
     }, 180);
+  });
+
+  window.addEventListener("storage", (event) => {
+    try {
+      if (event.storageArea === localStorage && event.key === STORAGE_KEY) syncBookmarks();
+    } catch { /* Reading still works when storage is blocked. */ }
   });
 
   window.addEventListener("popstate", () => {
